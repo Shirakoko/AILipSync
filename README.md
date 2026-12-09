@@ -1,14 +1,14 @@
 # AI Lip Sync · Unreal Engine 5.5
 
-**[网页版README](https://shirakoko.github.io/AILipSync/)**
+**[网页版 README](https://shirakoko.github.io/AILipSync/)**
 
-将录制的配音烘焙为 UE 角色面部动画，适用于剧情对白、NPC 语音和过场动画。推理仅在编辑器中本地执行；游戏直接播放烘焙后的动画资产，无需加载模型。
+将配音烘焙为 UE 角色面部动画，适用于剧情对白、NPC 语音和过场动画。模型推理在编辑器内本地运行，游戏端直接播放烘焙后的动画资产。
 
 ## 快速开始
 
-1. **播放样例（无需模型）。** 在已安装 UE 5.5 的 Windows 上运行 `OpenDemo.cmd`，打开 `L_LipSyncDemo`。UE 安装在非默认位置时，先设置 `UE55_ROOT`；首次启动若提示编译项目或插件模块，需安装 Visual Studio 2022 的 C++ 游戏开发工具链（可导入 [`.vsconfig`](.vsconfig)）。在内容浏览器的 `AILipSync/Demo/Sample` 中打开 `LS_Starter`，并在 Sequencer 中播放。
+1. **播放预烘焙样例。** 在装有 UE 5.5 的 Windows 上运行 `OpenDemo.cmd`，打开 `L_LipSyncDemo`。自定义 UE 安装路径可通过 `UE55_ROOT` 指定。首次启动若提示编译模块，安装 Visual Studio 2022 的 C++ 游戏开发工具链（可导入 [`.vsconfig`](.vsconfig)）。在内容浏览器的 `AILipSync/Demo/Sample` 中打开 `LS_Starter`，在 Sequencer 中播放。
 2. **生成口型动画。** 完成下方[本地推理配置](#本地推理配置)后，在样例关卡的工具栏中选择 **AI Lip Sync**。角色使用 **面部映射资产** → `DA_MetaHumanFaceMap`，音频资产使用 `SW_Starter`，保留默认参数并选择 **生成并预览**。
-3. **检查音画同步。** 在 [Sequencer](Docs/images/sequencer-tracks.png) 中对照音轨检查开口、闭唇和停顿。生成的资产位于 `/Game/AILipSync/Generated`，再次生成不会覆盖已有资产。没有匹配的角色或摄像机时，仅生成动画资产，需手动保存。
+3. **检查音画同步。** 在 [Sequencer](Docs/images/sequencer-tracks.png) 中对照音轨检查开口、闭唇和停顿。每次在 `/Game/AILipSync/Generated` 下创建独立命名的资产。预览序列需要匹配的角色和摄像机；缺少任一项时，仅创建动画资产，需手动保存。
 
 ![UE 工具栏中的 AI Lip Sync 入口](Docs/images/toolbar-entry.png)
 
@@ -21,26 +21,26 @@
    cmake --build ThirdParty/RunnerBuild --config Release
    ```
 
-2. 下载 [Claire v2.3.1](https://huggingface.co/nvidia/Audio2Face-3D-v2.3.1-Claire)，按 SDK 的模型准备步骤（`gen_testdata.bat`）生成 TensorRT 引擎。把 Claire 的 `model.json`、`network.trt` 和配置指向的配套文件放入 `ThirdParty/Models/Claire`，保留相对路径。Claire 模型和 NVIDIA 运行库不随仓库分发。
-3. 用 `OpenDemo.cmd --check` 检查默认目录，再从 `OpenDemo.cmd` 启动以载入本地运行库。自定义 CUDA 或 TensorRT 目录时，用 [`Tools/OpenEditor.ps1`](Tools/OpenEditor.ps1) 的 `-Cuda`、`-TensorRt` 参数启动；适配器或模型不在默认位置时，在 **项目设置 → 插件 → AI Lip Sync** 中修改 **后端程序** 和 **模型路径或标识**。
+2. 下载 [Claire v2.3.1](https://huggingface.co/nvidia/Audio2Face-3D-v2.3.1-Claire)，按 SDK 的模型准备步骤（`gen_testdata.bat`）生成 TensorRT 引擎。将 `model.json`、`network.trt` 和配置引用的配套文件放入 `ThirdParty/Models/Claire`，保留相对路径。模型和 NVIDIA 运行库需单独准备。
+3. 用 `OpenDemo.cmd --check` 检查默认目录，再运行 `OpenDemo.cmd` 载入本地运行库。通过 [`Tools/OpenEditor.ps1`](Tools/OpenEditor.ps1) 的 `-Cuda`、`-TensorRt` 参数指定自定义运行库目录。在 **项目设置 → 插件 → AI Lip Sync** 中可自定义 **后端程序** 和 **模型路径或标识**。
 
 ## 口型推理与动画烘焙
 
-Claire 根据配音预测 NVIDIA 参考网格的面部形变。SDK 求解逐帧 BlendShape 权重，CLI 将其映射并序列化为 ARKit 52 JSON，UE 再按目标角色的面部绑定烘焙动画。推理不依赖台词文本、目标角色或摄像机。
+Claire 直接从配音波形和表演参数预测 NVIDIA 参考网格的面部形变。SDK 求解逐帧 BlendShape 权重，CLI 将权重映射为 ARKit 52 并写入 JSON，UE 按目标角色的面部绑定烘焙动画。
 
 ![口型生成流程：PCA 系数预测、参考网格重建、BlendShape 权重求解、ARKit 52 通道映射与 UE 动画烘焙。](Docs/images/workflow.svg)
 
 ### 输入
 
-- **配音**：本地 WAV 必须为 **16 kHz、单声道、16 位 PCM**。使用 UE 的单声道或立体声 **Sound Wave** 时，插件生成符合规格的临时 WAV，不修改原资产。
-- **模型配置**：`model.json` 指向 Claire 的 TensorRT 引擎、参考脸数据和求解数据。模型计算在本机 NVIDIA GPU 上运行。
-- **表演参数（可选）**：情绪权重范围为 0–1，可混合，由作者为整段配音指定。上半脸与下半脸的动作幅度和平滑强度可分别调节。
+- **配音**：本地 WAV 规格为 **16 kHz、单声道、16 位 PCM**。插件将 UE 的单声道或立体声 **Sound Wave** 转为同规格的临时 WAV，保留源资产。
+- **模型配置**：`model.json` 指定 Claire 的 TensorRT 引擎、参考网格和求解数据。推理在本机 NVIDIA GPU 上运行。
+- **表演参数（可选）**：可为整段配音混合多种情绪（各权重为 0–1），并分别调节上、下半脸的动作幅度和平滑强度。
 
 ### 推理流程
 
 #### 1. 逐帧提取音频上下文
 
-程序将 PCM 样本转换为浮点波形。对每个输出帧，Claire 读取以该帧时刻为中心的 **8,320 个采样点（0.52 秒）**。输出帧率为 60 fps，帧间隔约为 16.7 毫秒，因此相邻音频窗口高度重叠。
+程序将 PCM 样本转换为浮点波形。Claire 以输出帧的时刻为中心读取 **8,320 个采样点（0.52 秒）**。输出为 60 fps，相邻帧的音频窗口中心相隔约 16.7 毫秒。
 
 ![相邻两帧各读取 0.52 秒的声音，窗口中心相隔约 16.7 毫秒](Docs/images/claire-audio-window.svg)
 
@@ -48,7 +48,7 @@ Claire 根据配音预测 NVIDIA 参考网格的面部形变。SDK 求解逐帧 
 
 Claire 采用基于 Wav2Vec 2.0（CNN / Transformer）的回归模型，从波形提取声学特征，结合输入情绪预测当前帧皮肤与舌头形变的 **PCA 系数**。
 
-> **PCA（主成分分析）**以一组变形基表示面部形变。PCA 系数用于加权组合这些变形基，不直接对应开口、闭唇等具名动作。
+> **PCA（主成分分析）**以一组变形基表示面部形变；PCA 系数是组合这些变形基的权重。
 
 SDK 根据 `model_data.npz` 中的变形基和预测系数重建参考网格相对中性形状的顶点位移，并应用皮肤形变的幅度和平滑参数。
 
@@ -56,11 +56,11 @@ SDK 根据 `model_data.npz` 中的变形基和预测系数重建参考网格相�
 
 #### 3. BlendShape 权重求解
 
-**BlendShape（混合形状）**记录同一网格从中性形状到预设形状的逐顶点位移，不改变网格拓扑。UE 将这类形变数据存储为 **Morph Target**。例如 `jawOpen = 0.5` 表示应用该形状 50% 的顶点位移，不表示下颌旋转角度。
+**BlendShape（混合形状）**记录同一拓扑下从中性形状到预设形状的逐顶点位移，UE 将这类形变存为 **Morph Target**。例如 `jawOpen = 0.5` 表示应用该形状 50% 的顶点位移。
 
 同一帧可叠加多个形状：`顶点位置 = 中性位置 + Σ(权重 × 对应顶点位移)`。
 
-SDK 以重建的参考网格顶点位移为拟合目标，对同一网格上的预设 BlendShape 进行加权组合，求得各动作的逐帧权重。该求解不使用目标角色的几何数据。
+SDK 在 NVIDIA 参考网格上求解逐帧权重，使预设 BlendShape 的加权结果接近重建的顶点位移。
 
 ![上排展示 jawOpen 在不同权重下的顶点位移；下排展示 SDK 在参考网格上拟合多个 BlendShape 的权重。](Docs/images/blendshape-fitting.svg)
 
@@ -70,7 +70,7 @@ SDK 以重建的参考网格顶点位移为拟合目标，对同一网格上的�
 
 [CLI](Tools/Audio2FaceCli/main.cpp#L310) 按动作名将 SDK 输出映射到 ARKit 52 通道，并将权重限制在 `[0, 1]`。缺失的可选通道以 0 填充；若缺少 `jawOpen`、`mouthClose`、`mouthFunnel` 或 `mouthPucker`，则中止生成并报告错误。
 
-CLI 输出 **60 fps 的曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` 定义 52 个通道的顺序，`frames` 按该顺序记录每帧权重。第 `i` 帧对应 `i / 60` 秒（`i` 从 0 开始）。JSON 不包含参考网格、Morph Target 几何数据或骨骼变换。下表列出四秒样例中的三个通道。
+CLI 输出 **60 fps 曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` 定义 52 个通道的顺序，`frames` 按此顺序记录逐帧权重。帧号从 0 开始，第 `i` 帧对应 `i / 60` 秒。下表列出四秒样例的三个通道。
 
 | 时间 | `jawOpen` 下颌张开 | `mouthClose` 闭唇 | `mouthPucker` 双唇收拢 |
 | --- | ---: | ---: | ---: |
@@ -84,65 +84,65 @@ CLI 输出 **60 fps 的曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` �
 
 插件将映射结果写为浮点关键帧，生成绑定目标面部 `Skeleton` 的 `AnimSequence`。播放时，MetaHuman RigLogic 根据原生控制曲线驱动面部变形。若关卡包含匹配的角色和摄像机，插件同时生成包含动画、原始音轨和镜头的 `Level Sequence`。
 
-**跨角色复用。** ARKit 权重表示面部动作及其强度，不依赖网格拓扑。已具备对应面部绑定的角色可复用同一份 JSON；更换绑定时需重新映射和烘焙，无需重新推理。JSON 不包含生成缺失形变所需的几何数据。
+**跨角色复用。** ARKit 52 JSON 提供动作权重，面部绑定和形变由目标角色提供。更换角色或绑定时，可用同一份 JSON 重新映射并烘焙。
 
 ## 目标角色接入
 
 将 [AILipSyncPlugin](Plugins/AILipSyncPlugin/) 复制到目标 UE 5.5 项目的 `Plugins/`，启用并编译。
 
 - **52 个 Morph Target 与 ARKit 通道逐一同名**：选择 **骨骼网格体**。
-- **名称不一致或仅需部分通道**：创建 **面部映射资产**（`AILipSyncRigMap`），设置 **Target Mesh** 和 **Channels**。
-- **MetaHuman**：在面部映射资产中指定面部网格，将 **Face Pose Asset** 设为使用同一 Skeleton 的 `mh_arkit_mapping_pose`，无需配置 **Channels**。
+- **自定义通道名称或仅映射部分通道**：创建 **面部映射资产**（`AILipSyncRigMap`），设置 **Target Mesh** 和 **Channels**。
+- **MetaHuman**：在面部映射资产中指定面部网格，将 **Face Pose Asset** 设为与网格使用同一 Skeleton 的 `mh_arkit_mapping_pose`，**Channels** 可留空。
 
-如已有 ARKit 52 JSON，可在内容浏览器中右键单击网格体或映射资产，选择 **AI Lip Sync → Import ARKit 52 Curves…**，直接烘焙动画而无需推理。普通话对白的验证流程见[中文口型质检手册](Tools/LipSyncQA/README.md)。
+已有 ARKit 52 JSON 时，在内容浏览器中右键单击网格体或映射资产，选择 **AI Lip Sync → Import ARKit 52 Curves…** 直接烘焙。普通话对白的质检流程见[中文口型质检手册](Tools/LipSyncQA/README.md)。
 
 ## Taro 普通话闭唇修正
 
-这是 Claire 生成原始口型、UE 映射到 Taro 控制曲线之后的独立 QA 后处理。它不参与默认的 **生成并预览**，也不覆盖已有动画。
+闭唇修正是 Taro 的独立 QA 后处理，在 Claire 推理和 UE 曲线映射之后执行。修正版另存为对照资产，保留原动画和默认的 **生成并预览** 流程。
 
 ### 应用场景与角色适配
 
-关键剧情的对白特写更容易暴露双唇音的闭合偏差。以 Taro 为例，下颌开度接近零时，抬唇和唇缘拉伸仍可能留下唇缝，因此需要在目标角色的面部绑定上校准。对配音声线稳定的角色，可将历史配音与动画师验收过的曲线配对训练，将局部修正经验复用于新对白，目标是减少重复返修并保留原有表演。
+在 Taro 的对白特写中，下颌接近闭合时，抬唇和唇缘拉伸仍可能留下可见唇缝，修正需在目标角色的面部绑定上校准。对于声线稳定的角色，可用历史配音和动画师验收过的曲线训练角色专用模型，将局部修正复用于新对白。
 
 ### 1. 数据集构建
 
-1. **选取录音。** 从 [Google FLEURS 普通话 `cmn_hans_cn/dev`](https://huggingface.co/datasets/google/fleurs/tree/d7c758a6dceecd54a98cac43404d3d576e721f07) 抽取 50 条录音（Conneau 等，2022，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），排除已有质检样本及重复台词。本轮使用公开语料，未使用角色专属配音。
-2. **构建监督样本。** 使用 Claire v2.3.1 从配音生成 60 fps ARKit 曲线，UE 将其映射为 Taro 原生控制；[MFA 强制对齐](#mfa-强制对齐原理)提供 `b/p/m` 的起始时间。人工修正曲线由脚本按人工设定的规则生成，标签来源记为 `synthetic`。规则在闭唇窗口内限制下颌开度、增强唇部靠拢，并衰减抬唇和唇缘拉伸等动作。每帧的监督目标为**人工修正曲线减去原始曲线**。
-3. **划分训练与测试。** 保留 42 条包含有效闭唇窗口的录音，按音频指纹和台词分组。**训练集为 34 条录音、487 帧**，用于拟合模型；**留出测试集为 8 条录音**，不参与拟合，以其中脚本实际改动的 **154 帧**计算误差。
+1. **选取录音。** 从公开的 [Google FLEURS 普通话 `cmn_hans_cn/dev`](https://huggingface.co/datasets/google/fleurs/tree/d7c758a6dceecd54a98cac43404d3d576e721f07) 抽取 50 条录音（Conneau 等，2022，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），排除已有质检样本及重复台词。
+2. **构建监督样本。** Claire v2.3.1 生成 60 fps ARKit 曲线，UE 将其映射到 Taro 原生控制曲线，[MFA 强制对齐](#mfa-强制对齐原理)定位 `b/p/m` 起音。脚本按人工设定的规则生成修正曲线：限制下颌开度、增强唇部靠拢、衰减抬唇和唇缘拉伸。监督标签为**逐帧修正值减去原始值**，来源记为 `synthetic`。
+3. **划分训练与测试。** 保留 42 条包含有效闭唇窗口的录音，按音频指纹和台词分组。**训练集：34 条录音、487 帧**，用于拟合模型。**留出测试集：8 条录音**，在脚本实际改动的 **154 帧**上计算误差。
 
 #### 修正窗口
 
-修正覆盖 `b/p/m` 起音附近的连续多帧。以 MFA 对齐的起音为基准，[核心窗口](Tools/LipSyncQA/closure_pilot.py#L283)从起音前最多 25 ms 开始，到起音后最多 35 ms 结束，起音后的部分同时不超过该音素时长的 35%。前后各加最多 2 帧过渡，尾部不越过该音素末尾；修正范围外保留原曲线。
+修正覆盖 `b/p/m` 起音附近的连续帧。以 MFA 给出的起音为基准，[核心窗口](Tools/LipSyncQA/closure_pilot.py#L283)向前取最多 25 ms，向后取 35 ms 与音素时长的 35% 中较小者。前后各加最多 2 帧过渡，修正权重最晚在音素结束时归零；窗外保留原曲线。
 
-本轮 92 个有效闭唇事件中，60 fps 下核心窗口为 **2～4 帧**，含过渡实际覆盖 **4～8 帧**，最常见是 **7 帧**。例如下方的「把」，核心窗口是第 274～276 帧，含过渡是第 272～278 帧。
+以 60 fps 计，本轮 92 个有效闭唇事件的核心窗口为 **2～4 帧**，含过渡覆盖 **4～8 帧**，以 **7 帧**最常见。下方对照中的「把」覆盖第 272～278 帧，核心为第 274～276 帧。
 
 ### 2. 训练方法
 
-闭唇修正采用**监督学习：独立训练多输出岭回归**，未执行监督微调（SFT）。预训练的 **NVIDIA Audio2Face-3D Claire v2.3.1** 仅负责生成原始口型，MFA 负责音素对齐，两者的参数均保持固定。修正模型的系数直接从训练样本求解，无需加载预训练修正权重。
+闭唇修正采用独立训练的**多输出岭回归**，系数直接从监督样本求解。**NVIDIA Audio2Face-3D Claire v2.3.1** 与 MFA 保持预训练参数，分别负责生成原始口型和对齐音素。
 
-对闭唇窗口及过渡范围内的每帧构造 29 维输入特征，以 23 条口部和下颌原生控制曲线的改变量作为标签。对低频音素加权，用 NumPy 求解带 L2 正则的最小二乘问题，得到 `29 × 23` 的系数矩阵。推理时使用当前帧的控制值和窗口信息逐帧计算改变量，经约束后叠加至这 23 条原始曲线。
+对修正范围内的每帧提取 29 维特征，以 23 条口部和下颌原生曲线的改变量作为标签。对低频音素加权后，用 NumPy 求解带 L2 正则的最小二乘问题，得到 `29 × 23` 的系数矩阵。推理时根据当前帧的控制值和窗口信息计算改变量，经约束后叠加到原曲线上。
 
-![闭唇修正训练：将原生曲线和对齐信息构成输入特征，拟合人工修正相对原版的改变量，导出岭回归系数矩阵。](Docs/images/closure-training-workflow.svg)
+![闭唇修正训练：用原生曲线和对齐信息构造输入特征，拟合脚本修正版相对原版的改变量，导出岭回归系数矩阵。](Docs/images/closure-training-workflow.svg)
 
 #### 岭回归选型依据
 
-- **局部残差预测。** MFA 定位 `b/p/m` 起音，Claire 与目标绑定提供动作基线。修正目标主要由控制值衰减和唇部靠拢阈值构成，适合以当前控制值及窗口信息拟合线性模型。
-- **样本有限与特征相关性。** 训练集有 34 条录音，相邻帧并非独立样本，下颌、抬唇和唇缘曲线也可能相关。[实现](Tools/LipSyncQA/closure_pilot.py#L575) 采用 L2 正则化（`λ = 0.001`）抑制过大的回归系数，提高求解稳定性。
-- **推理可复现。** 系数以 JSON 保存，预测仅需 CPU 矩阵运算。修正范围、方向和幅度由窗口与后处理规则约束，不由回归模型学习。
+- **局部残差预测。** 脚本主要按比例衰减控制值、按阈值增强唇部靠拢，适合用线性模型拟合。
+- **样本规模与特征相关性。** 训练录音较少，相邻帧存在相关性，下颌与抬唇等控制值也可能联动。[实现](Tools/LipSyncQA/closure_pilot.py#L575) 采用 L2 正则化（`λ = 0.001`）约束回归系数，提高求解稳定性。
+- **推理可复现。** 系数保存为 JSON，推理可在 CPU 上执行。窗口规则限定修正范围，后处理规则约束改动方向和幅度。
 
-本实验仅评估模型对脚本目标的拟合程度，未与无正则回归或神经网络进行同条件对照，亦不验证模型能否优于直接应用规则或替代动画师验收。
+本实验衡量模型对脚本目标的拟合程度。模型相对直接应用规则、无正则回归或神经网络的效果，需在相同条件下另行比较；实际表演质量需由动画师验收。
 
 ### 同帧对照与留出评估
 
-下图从左到右为五条未参与训练的样本：「把」「巴」「派」「片」「美」，覆盖 `b/p/m`。「派」和「美」来自留出测试集，其余三条来自[原口型筛查基准](Tools/LipSyncQA/BENCHMARK.md)。图和视频用于定性对照；下文误差仍按完整的留出测试集统计。
+下图从左到右为「把」「巴」「派」「片」「美」，覆盖 `b/p/m`。「派」和「美」取自留出测试集，其余三条取自[原口型筛查基准](Tools/LipSyncQA/BENCHMARK.md)。这五条用于定性展示，误差按留出测试集统计。
 
-上半部分为闭唇帧，下半部分为修正窗口外的开口对照帧。每个时间点按 Claire 原版、人工修正、模型修正从上到下排列，使用同一音轨和镜头。
+图的上半部分为闭唇帧，下半部分为窗外开口帧。各组从上到下为 Claire 原版、脚本修正版（图中「人工修正」）和模型修正版，使用同一音轨和镜头。
 
 ![五列双唇音的 UE 同帧对照：上半部分为闭唇帧，下半部分为窗外对照帧。](Docs/images/taro-closure-comparison.png)
 
 #### 五组独立对照视频
 
-每段 2.8 秒，仅以 0.5 倍速播放。每段的三栏共用同一音轨；音轨取自前述 FLEURS 数据集（CC BY 4.0），片段经过截取与变速。若预览器不显示播放器，可直接打开对应的 MP4。
+每段时长 2.8 秒，以 0.5 倍速播放。三栏共用同一段经截取和变速的 FLEURS 音轨（CC BY 4.0）。各段均提供 MP4 链接。
 
 **01 · 把 /b/** · [打开 MP4](Docs/videos/taro-closure-01.mp4)
 
@@ -164,7 +164,7 @@ CLI 输出 **60 fps 的曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` �
 
 <video controls playsinline preload="none" width="768" src="./Docs/videos/taro-closure-05.mp4"></video>
 
-**结论：** 图中五组样本的模型修正与人工修正接近，修正窗口外保留原有开口动作。在人工修正改动的 154 个留出帧上（每帧 23 条曲线），以人工修正曲线为参考，原版的平均绝对误差（MAE）为 0.132475，模型版为 0.000097。该指标衡量对规则目标的拟合程度；整句表演自然度与固定声线训练的收益仍需独立验证。
+**结果：** 五组对照中，模型版接近脚本修正版，并保留窗外开口动作。留出测试集以脚本修正版为参照，在 **154 个改动帧**（每帧 23 条曲线）上，原版与模型版的平均绝对误差（MAE）分别为 `0.132475` 和 `0.000097`。整句表演自然度与固定声线训练的收益需另行评估。
 
 ### 模型文件与复用
 
@@ -184,15 +184,15 @@ CLI 输出 **60 fps 的曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` �
 .\Tools\LipSyncQA\run_closure_pilot.ps1 -WavDir 'D:\StudioAudio\WAV' -Manifest 'D:\StudioAudio\lines.json' -Model '.\Tools\LipSyncQA\Models\taro_mandarin_closure.json'
 ```
 
-已有对齐数据可按[试跑手册](Tools/LipSyncQA/CLOSURE_PILOT.md)复用；三种对照序列的资产路径见 `closure_preview_result.json`。权重仅适用于匹配的 Taro 面部网格、Pose Asset 和帧率，不改变默认的 Claire 生成流程。
+已有对齐数据可按[试跑手册](Tools/LipSyncQA/CLOSURE_PILOT.md)复用，对照序列的资产路径见 `closure_preview_result.json`。加载权重时，Taro 面部网格、Pose Asset 和帧率须与模型配置匹配。
 
 ### MFA 强制对齐原理
 
-MFA（Montreal Forced Aligner，蒙特利尔强制对齐工具）将录音与已知台词对齐，输出词与音素的起止时间，供闭唇窗口定位使用。
+MFA（Montreal Forced Aligner，蒙特利尔强制对齐工具）将录音与台词对齐，输出词和音素的起止时间，用于定位闭唇窗口。
 
 ![MFA 强制对齐示意：录音生成声学特征，台词经发音词典生成约束路径，解码将两者对齐为词与音素区间。](Docs/images/mfa-forced-alignment.svg)
 
-录音经分帧提取 MFCC 等声学特征，台词则由发音词典扩展为受词序约束的候选发音与停顿路径。解码器结合 GMM-HMM 声学模型的评分，选择与录音最匹配的状态路径，并将边界转换为 TextGrid 或 JSON 中的时间区间。录音与台词不符、发音偏离词典或音质较差时，边界精度可能下降。
+MFA 分帧提取 MFCC 等声学特征，并用发音词典将台词展开为符合词序的候选发音和停顿路径。解码器依据 GMM-HMM 声学评分选择最匹配的状态路径，将边界导出为 TextGrid 或 JSON 中的时间区间。台词出入、发音偏差和录音质量问题均可能降低对齐精度。
 
 本项目使用 **MFA 3.4.5**、[普通话声学模型 v3.0.0](https://github.com/MontrealCorpusTools/mfa-models/releases/tag/acoustic-mandarin_mfa-v3.0.0) 和[普通话（中国）词典 v3.0.0](https://github.com/MontrealCorpusTools/mfa-models/releases/tag/dictionary-mandarin_china_mfa-v3.0.0)。[调用入口](Tools/LipSyncQA/lipsync_qa.py#L312) 配对 WAV 和分词后的 `.lab` 文本，调用 `mfa align` 导出 JSON。[`read_mfa`](Tools/LipSyncQA/lipsync_qa.py#L218) 从 `words` 和 `phones` 层读取区间，将音素 `p / pʰ / m` 对应到拼音声母 `b / p / m`；[`detect`](Tools/LipSyncQA/lipsync_qa.py#L245) 据此确定闭唇评估窗口。
 
