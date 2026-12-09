@@ -1,0 +1,4 @@
+[1209/144147.927:ERROR:registration_protocol_win.cc(135)] TransactNamedPipe: 管道的另一端上无任何进程。 (0xE9)
+[1209/144147.934:ERROR:registration_protocol_win.cc(135)] TransactNamedPipe: 管道的另一端上无任何进程。 (0xE9)
+[1209/144148.164:ERROR:registration_protocol_win.cc(135)] TransactNamedPipe: 管道的另一端上无任何进程。 (0xE9)
+[1209/144347.945:ERROR:registration_protocol_win.cc(135)] TransactNamedPipe: 管道的另一端上无任何进程。 (0xE9)

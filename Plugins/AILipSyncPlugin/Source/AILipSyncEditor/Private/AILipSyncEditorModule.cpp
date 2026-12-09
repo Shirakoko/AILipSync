@@ -1,20 +1,19 @@
 #include "AILipSyncBackend.h"
 #include "AILipSyncBake.h"
-#include "AILipSyncDemo.h"
 #include "AILipSyncInferencePanel.h"
 #include "AILipSyncMenus.h"
+#include "AILipSyncPreview.h"
 #include "Animation/AnimSequence.h"
 #include "ContentBrowserMenuContexts.h"
 #include "Containers/Ticker.h"
 #include "DesktopPlatformModule.h"
 #include "Editor.h"
-#include "Engine/Blueprint.h"
 #include "Engine/SkeletalMesh.h"
 #include "Framework/Application/SlateApplication.h"
 #include "IDesktopPlatform.h"
 #include "HAL/IConsoleManager.h"
-#include "AssetRegistry/AssetRegistryModule.h"
 #include "Misc/MessageDialog.h"
+#include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "Styling/AppStyle.h"
 #include "ToolMenus.h"
@@ -62,7 +61,7 @@ void ProcessSelection(FAssetData Asset, bool bInfer)
     const bool bLoaded = bInfer ? AILipSync::RunBackend(Files[0], Clip, Error) : AILipSync::LoadClip(Files[0], Clip, Error);
     if (bLoaded)
     {
-        if (UAnimSequence* Sequence = AILipSync::BakeAsset(*Mesh, Map, Clip, Files[0], Error))
+        if (UAnimSequence* Sequence = AILipSync::BakeAsset(*Mesh, Map, Clip, Files[0], Error, AILipSync::GeneratedFolder))
         {
             TArray<UObject*> Assets{Sequence};
             GEditor->SyncBrowserToObjects(Assets);
@@ -83,25 +82,7 @@ void AILipSync::PopulateAssetMenu(UToolMenu* Menu)
     }
     const FAssetData Asset = Context->SelectedAssets[0];
     const UClass* Class = Asset.GetClass();
-    if (!Class)
-    {
-        return;
-    }
-    if (Class->IsChildOf(UBlueprint::StaticClass()))
-    {
-        FToolMenuSection& Section = Menu->FindOrAddSection(TEXT("AILipSync"), LOCTEXT("Section", "AI Lip Sync"));
-        Section.AddMenuEntry(TEXT("AILipSyncSetupDemo"), LOCTEXT("SetupDemo", "Create MetaHuman Lip Sync Demo…"),
-            LOCTEXT("SetupDemoTip", "Set up the demo with a migrated UE 5.5 MetaHuman character Blueprint."), FSlateIcon(),
-            FUIAction(FExecuteAction::CreateLambda([Asset]()
-            {
-                if (auto* Blueprint = Cast<UBlueprint>(Asset.GetAsset()))
-                {
-                    AILipSync::CreateDemoFromBlueprint(*Blueprint);
-                }
-            })));
-        return;
-    }
-    if (!Class->IsChildOf(USkeletalMesh::StaticClass()) && !Class->IsChildOf(UAILipSyncRigMap::StaticClass()))
+    if (!Class || (!Class->IsChildOf(USkeletalMesh::StaticClass()) && !Class->IsChildOf(UAILipSyncRigMap::StaticClass())))
     {
         return;
     }
@@ -122,89 +103,37 @@ class FAILipSyncEditorModule final : public IModuleInterface
 public:
     virtual void StartupModule() override
     {
+        AILipSync::RegisterInferencePanel();
         UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FAILipSyncEditorModule::RegisterMenus));
-        SetupCommand = IConsoleManager::Get().RegisterConsoleCommand(TEXT("AILipSync.SetupDemo"),
-            TEXT("Create the demo from a migrated 5.5 MetaHuman Blueprint. Pass the Blueprint's object path."),
-            FConsoleCommandWithArgsDelegate::CreateStatic(&FAILipSyncEditorModule::SetupDemoCommand));
-        PreviewCommand = IConsoleManager::Get().RegisterConsoleCommand(TEXT("AILipSync.PreviewWav"),
-            TEXT("Generate a preview in the open demo level. Pass the absolute path to a mono 16 kHz PCM16 WAV."),
-            FConsoleCommandWithArgsDelegate::CreateStatic(&FAILipSyncEditorModule::PreviewWavCommand));
-        MapOpened = FEditorDelegates::OnMapOpened.AddRaw(this, &FAILipSyncEditorModule::OnMapOpened);
+        OpenPanelCommand = IConsoleManager::Get().RegisterConsoleCommand(TEXT("AILipSync.OpenPanel"),
+            TEXT("Open the AI Lip Sync generation panel."),
+            FConsoleCommandWithArgsDelegate::CreateStatic(&FAILipSyncEditorModule::OpenPanelCommandHandler));
         PreviewTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float)
         {
-            AILipSync::RefreshDemoFaceForSequencer();
+            AILipSync::RefreshPreviewFace();
             return true;
         }));
     }
 
     virtual void ShutdownModule() override
     {
-        AILipSync::CloseInferencePanel();
+        AILipSync::UnregisterInferencePanel();
         UToolMenus::UnRegisterStartupCallback(this);
         UToolMenus::UnregisterOwner(this);
-        FEditorDelegates::OnMapOpened.Remove(MapOpened);
         FTSTicker::GetCoreTicker().RemoveTicker(PreviewTicker);
-        if (CameraTicker.IsValid())
+        if (OpenPanelCommand)
         {
-            FTSTicker::GetCoreTicker().RemoveTicker(CameraTicker);
-        }
-        if (SetupCommand)
-        {
-            IConsoleManager::Get().UnregisterConsoleObject(SetupCommand);
-        }
-        if (PreviewCommand)
-        {
-            IConsoleManager::Get().UnregisterConsoleObject(PreviewCommand);
+            IConsoleManager::Get().UnregisterConsoleObject(OpenPanelCommand);
         }
     }
 
 private:
-    IConsoleObject* SetupCommand = nullptr;
-    IConsoleObject* PreviewCommand = nullptr;
-    FDelegateHandle MapOpened;
-    FTSTicker::FDelegateHandle CameraTicker;
+    IConsoleObject* OpenPanelCommand = nullptr;
     FTSTicker::FDelegateHandle PreviewTicker;
 
-    void OnMapOpened(const FString&, bool)
+    static void OpenPanelCommandHandler(const TArray<FString>&)
     {
-        if (CameraTicker.IsValid())
-        {
-            FTSTicker::GetCoreTicker().RemoveTicker(CameraTicker);
-        }
-        // The map notification can precede the level viewport's restoration of its view.
-        CameraTicker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float)
-        {
-            CameraTicker.Reset();
-            AILipSync::FocusDemoCamera();
-            return false;
-        }), 0.5f);
-    }
-
-    static void PreviewWavCommand(const TArray<FString>& Args)
-    {
-        if (Args.Num() != 1 || FPaths::IsRelative(Args[0]))
-        {
-            UE_LOG(LogTemp, Warning, TEXT("Usage: AILipSync.PreviewWav <absolute WAV path>"));
-            return;
-        }
-        AILipSync::GenerateDemoPreviewFromWav(Args[0]);
-    }
-
-    static void SetupDemoCommand(const TArray<FString>& Args)
-    {
-        if (Args.Num() != 1)
-        {
-            UE_LOG(LogTemp, Warning, TEXT("Usage: AILipSync.SetupDemo /Game/MetaHumans/Name/BP_Name.BP_Name"));
-            return;
-        }
-        auto* Blueprint = LoadObject<UBlueprint>(nullptr, *Args[0]);
-        if (!Blueprint)
-        {
-            UE_LOG(LogTemp, Warning, TEXT("Could not load MetaHuman Blueprint: %s"), *Args[0]);
-            return;
-        }
-        FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().SearchAllAssets(true);
-        AILipSync::CreateDemoFromBlueprint(*Blueprint);
+        AILipSync::OpenInferencePanel();
     }
 
     void RegisterMenus()
@@ -215,24 +144,17 @@ private:
         UToolMenu* WindowMenu = UToolMenus::Get()->ExtendMenu(TEXT("LevelEditor.MainMenu.Window"));
         WindowMenu->FindOrAddSection(TEXT("AILipSync"), LOCTEXT("Section", "AI Lip Sync"))
             .AddMenuEntry(TEXT("AILipSyncOpenPanel"), LOCTEXT("Panel", "AI Lip Sync"),
-                LOCTEXT("PanelTip", "Select a character and audio, adjust emotion, then generate and preview lip sync."),
+                LOCTEXT("PanelTip", "Choose a character and audio, then generate lip sync and preview it in Sequencer."),
                 FSlateIcon(), FUIAction(FExecuteAction::CreateLambda([] { AILipSync::OpenInferencePanel(); })));
         UToolMenu* Toolbar = UToolMenus::Get()->ExtendMenu(TEXT("LevelEditor.LevelEditorToolBar.User"));
-        FToolMenuSection& Tools = Toolbar->FindOrAddSection(TEXT("AILipSyncDemo"), LOCTEXT("Section", "AI Lip Sync"));
-        FToolMenuEntry Sample = FToolMenuEntry::InitToolBarButton(TEXT("AILipSyncPlaySample"),
-            FUIAction(FExecuteAction::CreateStatic(&AILipSync::PlayDemoSample),
-                FCanExecuteAction::CreateStatic(&AILipSync::CanPlayDemoSample)),
-            LOCTEXT("PlaySample", "Play Lip Sync Sample"), LOCTEXT("PlaySampleTip", "Play the baked sample in the AI Lip Sync demo."),
-            FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Play"));
-        Sample.StyleNameOverride = "CalloutToolbar";
-        Tools.AddEntry(Sample);
-        FToolMenuEntry Generate = FToolMenuEntry::InitToolBarButton(TEXT("AILipSyncGeneratePreview"),
-            FUIAction(FExecuteAction::CreateLambda([] { AILipSync::OpenInferencePanel(nullptr, true); }),
-                FCanExecuteAction::CreateStatic(&AILipSync::CanPlayDemoSample)),
-            LOCTEXT("GeneratePreview", "Generate & Preview"), LOCTEXT("GeneratePreviewTip", "Generate lip sync from a WAV and play it in this demo."),
+        FToolMenuSection& Tools = Toolbar->FindOrAddSection(TEXT("AILipSync"), LOCTEXT("Section", "AI Lip Sync"));
+        FToolMenuEntry Open = FToolMenuEntry::InitToolBarButton(TEXT("AILipSyncOpenToolbar"),
+            FUIAction(FExecuteAction::CreateLambda([] { AILipSync::OpenInferencePanel(); })),
+            LOCTEXT("OpenToolbar", "AI Lip Sync"),
+            LOCTEXT("OpenToolbarTip", "Open the lip sync toolkit."),
             FSlateIcon(FAppStyle::GetAppStyleSetName(), "LevelEditor.OpenContentBrowser"));
-        Generate.StyleNameOverride = "CalloutToolbar";
-        Tools.AddEntry(Generate);
+        Open.StyleNameOverride = "CalloutToolbar";
+        Tools.AddEntry(Open);
     }
 };
 

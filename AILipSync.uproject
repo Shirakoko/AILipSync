@@ -3,6 +3,9 @@
   "EngineAssociation": "5.5",
   "Category": "Animation",
   "Description": "UE 5.5 host project for the AILipSyncPlugin editor tools.",
+  "Modules": [
+    { "Name": "AILipSync", "Type": "Runtime", "LoadingPhase": "Default" }
+  ],
   "Plugins": [
     { "Name": "AILipSyncPlugin", "Enabled": true },
     { "Name": "LiveLinkControlRig", "Enabled": true },

@@ -3,7 +3,7 @@
   "Version": 1,
   "VersionName": "0.1.0",
   "FriendlyName": "AI Lip Sync",
-  "Description": "Imports or generates ARKit facial curves and bakes them to UE animation assets.",
+  "Description": "Generates ARKit facial curves and bakes them to animation assets and Sequencer previews.",
   "Category": "Animation",
   "CanContainContent": false,
   "Plugins": [

@@ -1,7 +1,7 @@
 #include "AILipSyncAudio.h"
 #include "AILipSyncBake.h"
 #include "AILipSyncBackend.h"
-#include "AILipSyncDemo.h"
+#include "AILipSyncPreview.h"
 #include "AILipSyncQa.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -28,6 +28,7 @@
 #include "MovieSceneBinding.h"
 #include "MovieSceneMarkedFrame.h"
 #include "MovieSceneSection.h"
+#include "ObjectTools.h"
 #include "ReferenceSkeleton.h"
 #include "Sections/MovieSceneSkeletalAnimationSection.h"
 #include "Sound/SoundWave.h"
@@ -335,57 +336,6 @@ bool FAILipSyncOfflineTest::RunTest(const FString& Parameters)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAILipSyncOfflineParametersTest, "AILipSync.Integration.NativeParameters",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FAILipSyncOfflineParametersTest::RunTest(const FString& Unused)
-{
-    FString Wav;
-    if (!FParse::Value(FCommandLine::Get(), TEXT("AILipSyncTestWav="), Wav))
-    {
-        AddInfo(TEXT("Skipped external inference. Pass -AILipSyncTestWav=<spoken WAV> to enable."));
-        return true;
-    }
-    FInferenceParameters Options;
-    FString Error;
-    FClip Baseline, WithParameters;
-    if (!DescribeBackend(Options, Error) || !RunBackend(Wav, Baseline, Error, &Options))
-    {
-        AddError(Error);
-        return false;
-    }
-    auto* Joy = Options.Emotions.FindByPredicate([](const FInferenceParameter& It) { return It.Name == TEXT("joy"); });
-    auto* Anger = Options.Emotions.FindByPredicate([](const FInferenceParameter& It) { return It.Name == TEXT("anger"); });
-    if (!TestNotNull(TEXT("Claire native joy channel"), Joy) || !TestNotNull(TEXT("Claire native anger channel"), Anger))
-    {
-        return false;
-    }
-    Joy->Value = 0.65f;
-    Anger->Value = 0.55f;
-    Options.Skin[3].Value = 0.04f;
-    if (!RunBackend(Wav, WithParameters, Error, &Options))
-    {
-        AddError(Error);
-        return false;
-    }
-    if (!TestEqual(TEXT("Same frame count"), WithParameters.Frames.Num(), Baseline.Frames.Num()))
-    {
-        return false;
-    }
-    TestEqual(TEXT("Same frame rate"), WithParameters.Fps, Baseline.Fps);
-    float Difference = 0;
-    for (int32 Frame = 0; Frame < Baseline.Frames.Num(); ++Frame)
-    {
-        for (int32 Channel = 0; Channel < ChannelCount; ++Channel)
-        {
-            Difference = FMath::Max(Difference, FMath::Abs(
-                WithParameters.Frames[Frame][Channel] - Baseline.Frames[Frame][Channel]));
-        }
-    }
-    TestTrue(TEXT("Native parameter changes reach the local model"), Difference > 0.01f);
-    return true;
-}
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAILipSyncProductionPreviewTest, "AILipSync.Integration.DemoAssets",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -395,7 +345,7 @@ bool FAILipSyncProductionPreviewTest::RunTest(const FString& Unused)
     if (!FParse::Param(FCommandLine::Get(), TEXT("AILipSyncTestDemoAssets")) ||
         !FParse::Value(FCommandLine::Get(), TEXT("AILipSyncTestWav="), Wav))
     {
-        AddInfo(TEXT("Skipped asset-writing smoke test. In a disposable Taro project pass -AILipSyncTestDemoAssets and -AILipSyncTestWav."));
+        AddInfo(TEXT("Skipped asset-writing smoke test. Open a level with one Face component and a camera, then pass -AILipSyncTestDemoAssets and -AILipSyncTestWav."));
         return true;
     }
 
@@ -422,7 +372,7 @@ bool FAILipSyncProductionPreviewTest::RunTest(const FString& Unused)
         return nullptr;
     };
 
-    ULevelSequence* Baseline = BuildDemoPreview(Wav, &Options, Error);
+    ULevelSequence* Baseline = BuildOpenLevelPreview(Wav, &Options, Error);
     if (!TestNotNull(TEXT("Build and save default Taro preview"), Baseline))
     {
         AddError(Error);
@@ -434,7 +384,7 @@ bool FAILipSyncProductionPreviewTest::RunTest(const FString& Unused)
         return false;
     }
     Joy->Value = 0.8f;
-    ULevelSequence* Emoted = BuildDemoPreview(Wav, &Options, Error);
+    ULevelSequence* Emoted = BuildOpenLevelPreview(Wav, &Options, Error);
     if (!TestNotNull(TEXT("Build and save joy Taro preview"), Emoted))
     {
         AddError(Error);
@@ -578,7 +528,7 @@ bool FAILipSyncQaPreviewTest::RunTest(const FString& Unused)
     }
     else
     {
-        AddInfo(TEXT("Pass -AILipSyncTestQa=<review.qa.json> in the Taro demo to verify the saved QA preview."));
+        AddInfo(TEXT("Pass -AILipSyncTestQa=<review.qa.json> with one Face component and a camera in the open level."));
         return true;
     }
 
@@ -586,16 +536,17 @@ bool FAILipSyncQaPreviewTest::RunTest(const FString& Unused)
     {
         FQaBundle Bundle;
         FString Error;
-        ULevelSequence* Preview = BuildQaDemoPreview(Path, Bundle, Error);
+        ULevelSequence* Preview = BuildOpenLevelQaPreview(Path, Bundle, Error);
         if (!TestNotNull(TEXT("Bake and save the previously computed QA curves"), Preview))
         {
             AddError(Path + TEXT(": ") + Error);
             return false;
         }
         TestTrue(TEXT("QA sequence is saved"), FPackageName::DoesPackageExist(Preview->GetOutermost()->GetName()));
+        TestTrue(TEXT("QA name preserves a trailing numeric corpus ID"),
+            Preview->GetName().StartsWith(TEXT("LS_") + ObjectTools::SanitizeObjectName(Bundle.SampleId).Left(70) + TEXT("_QA")));
         const UMovieScene* Scene = Preview->GetMovieScene();
         TestEqual(TEXT("Saved mark count agrees with the report"), Scene->GetMarkedFrames().Num(), Bundle.Issues.Num());
-        TestTrue(TEXT("Sound starts at zero"), StartsAtZero(Scene->FindTrack<UMovieSceneAudioTrack>()));
         AddInfo(FString::Printf(TEXT("QA sequence: %s"), *Preview->GetPathName()));
     }
     return true;

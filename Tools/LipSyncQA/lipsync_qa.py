@@ -291,6 +291,17 @@ def run_checked(args, *, env=None, log=None):
     return result.returncode
 
 
+def reusable_curves(directory, audio_md5, config):
+    try:
+        previous = get_json(directory / "alignment.json")
+        inference = ("model_config_sha256", "model_engine_sha256", "runner_sha256", "inference_parameters")
+        return (previous["audio_md5"] == audio_md5
+                and all(config[key] == previous["config"][key] for key in inference)
+                and previous["curve_md5"] == digest(directory / "curves.json", "md5"))
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def bundle_dir(work, sample):
     key = sample["sample_id"]
     if not key or not key.isascii() or not key.replace("_", "").isalnum():
@@ -337,6 +348,7 @@ def run(args):
             alignment_exit = run_checked(
                 [mfa, "align", corpus, args.dictionary.resolve(), args.acoustic.resolve(), aligned,
                  "--output_format", "json", "--clean", "--num_jobs", "4", "--single_speaker",
+                 "--no_tokenization", "--ignore_oovs",
                  "--temporary_directory", stage / "cache"], log=align_log)
             if alignment_exit:
                 print(f"MFA failed (exit {alignment_exit}); see {align_log}. Missing alignments will be unassessed.",
@@ -349,19 +361,21 @@ def run(args):
             (bundle / "review.qa.json").unlink(missing_ok=True)
             normalized = bundle / "input.wav"
             curves = bundle / "curves.json"
-            temp_curves = curves.with_suffix(".tmp")
-            temp_curves.unlink(missing_ok=True)
-            log = bundle / "claire.log"
-            rc = run_checked([args.runner.resolve(), "--input", normalized.resolve(), "--output",
-                              temp_curves.resolve(), "--model", args.model.resolve()], env=env, log=log)
-            if rc or not temp_curves.is_file():
-                failures += 1
-                (bundle / "alignment.json").unlink(missing_ok=True)
-                print(f"Claire failed for {key} (exit {rc}); see {log}", file=sys.stderr)
-                continue
-            temp_curves.replace(curves)
+            audio_md5 = digest(normalized, "md5")
+            if not args.reuse_curves or not reusable_curves(bundle, audio_md5, config):
+                temp_curves = curves.with_suffix(".tmp")
+                temp_curves.unlink(missing_ok=True)
+                log = bundle / "claire.log"
+                rc = run_checked([args.runner.resolve(), "--input", normalized.resolve(), "--output",
+                                  temp_curves.resolve(), "--model", args.model.resolve()], env=env, log=log)
+                if rc or not temp_curves.is_file():
+                    failures += 1
+                    (bundle / "alignment.json").unlink(missing_ok=True)
+                    print(f"Claire failed for {key} (exit {rc}); see {log}", file=sys.stderr)
+                    continue
+                temp_curves.replace(curves)
             report = {"schema": SCHEMA, **sample, "source": manifest["source"],
-                      "audio_md5": digest(normalized, "md5"), "curve_md5": digest(curves, "md5"), "config": config}
+                      "audio_md5": audio_md5, "curve_md5": digest(curves, "md5"), "config": config}
             try:
                 if key in oov or key not in outputs:
                     raise ValueError(oov.get(key, "MFA did not return this utterance."))
@@ -509,6 +523,7 @@ def main():
             command.add_argument("--runner", type=Path, default=ROOT / "ThirdParty/RunnerBuild/Release/AILipSyncAudio2Face.exe")
             command.add_argument("--model", type=Path, default=ROOT / "ThirdParty/Models/Claire/model.json")
             command.add_argument("--runtime-dir", type=Path, action="append")
+            command.add_argument("--reuse-curves", action="store_true", help="Reuse only fingerprint-matched Claire output.")
         elif function is calibrate:
             command.add_argument("--output", type=Path, required=True)
 

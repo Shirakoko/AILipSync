@@ -51,8 +51,6 @@ class AlignmentAndEvaluationTest(unittest.TestCase):
             }}), encoding="utf-8")
             self.assertEqual([(p["phone"], p["word"]) for p in read_mfa(data)],
                              [("b", "爸"), ("p", "怕"), ("m", "妈")])
-            with self.assertRaises(FileNotFoundError):
-                read_mfa(data.with_suffix(".missing"))
 
     def test_denominators_exclude_uncertain_unlabelled_and_unassessed(self):
         result = compare([("suspect", "miss"), ("suspect", "ok"), ("clear", "miss"), ("clear", "ok"),

@@ -6,6 +6,7 @@ struct FAssetData;
 
 namespace AILipSync
 {
-    void OpenInferencePanel(const FAssetData* InitialTarget = nullptr, bool bUseDemo = false);
-    void CloseInferencePanel();
+    void RegisterInferencePanel();
+    void UnregisterInferencePanel();
+    void OpenInferencePanel(const FAssetData* InitialTarget = nullptr);
 }

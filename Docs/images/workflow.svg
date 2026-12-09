@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 455" role="img" aria-labelledby="title desc">
+  <title id="title">从配音到逐帧口型</title>
+  <desc id="desc">音频、模型配置和可选表演参数进入本机 Audio2Face CLI。Claire 从音频窗口预测 PCA 系数，SDK 重建参考脸，求解器拟合动作权重。CLI 按标准名称输出 ARKit 52 JSON；UE 在推理之后才用目标角色烘焙动画。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M1 1l5 3-5 3" fill="none" stroke="#b3c6e3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="1040" height="455" rx="18" fill="#101827"/>
+  <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="28" y="39" fill="#f1f5ff" font-weight="700" font-size="23">从配音到逐帧口型</text>
+    <text x="1012" y="37" text-anchor="end" fill="#a9bcdb" font-size="15">Claire v2.3.1 · 离线推理</text>
+    <path d="M28 52h984" stroke="#344158"/>
+
+    <g fill="#1b2940" stroke="#506586">
+      <rect x="28" y="67" width="304" height="81" rx="10"/>
+      <rect x="368" y="67" width="304" height="81" rx="10"/>
+      <rect x="708" y="67" width="304" height="81" rx="10"/>
+    </g>
+    <g fill="#f1f5ff" font-size="19" font-weight="700">
+      <text x="46" y="98">音频 · WAV / Sound Wave</text>
+      <text x="386" y="98">模型配置 · model.json</text>
+      <text x="726" y="98">表演参数 · 可选</text>
+    </g>
+    <g fill="#c4d3ea" font-size="15">
+      <text x="46" y="126">送入程序：16 kHz / 单声道 PCM16</text>
+      <text x="386" y="126">引用 TensorRT 引擎和求解数据</text>
+      <text x="726" y="126">情绪权重、上下脸幅度与平滑</text>
+    </g>
+
+    <rect x="28" y="186" width="984" height="137" rx="12" fill="#152237" stroke="#607da7"/>
+    <text x="46" y="215" fill="#a9c7f0" font-weight="700" font-size="16">本机推理 · Audio2Face CLI（NVIDIA GPU）</text>
+    <g fill="#223450">
+      <rect x="46" y="231" width="294" height="73" rx="8"/>
+      <rect x="373" y="231" width="294" height="73" rx="8"/>
+      <rect x="700" y="231" width="294" height="73" rx="8"/>
+    </g>
+    <g fill="#f1f5ff" font-size="18" font-weight="700">
+      <text x="62" y="260">01 · Claire 预测 PCA 系数</text>
+      <text x="389" y="260">02 · 重建参考脸并求解</text>
+      <text x="716" y="260">03 · 整理为 ARKit 52</text>
+    </g>
+    <g fill="#c4d3ea" font-size="15">
+      <text x="62" y="285">每个输出时刻读取约 0.52 秒声音</text>
+      <text x="389" y="285">根据顶点位移拟合动作权重</text>
+      <text x="716" y="285">按动作名对应，权重限制在 0–1</text>
+    </g>
+
+    <rect x="28" y="363" width="424" height="69" rx="10" fill="#143132" stroke="#4e9c8e"/>
+    <rect x="548" y="363" width="464" height="69" rx="10" fill="#1b2940" stroke="#506586"/>
+    <text x="46" y="391" fill="#c7f4e8" font-size="19" font-weight="700">推理输出 · ARKit 52 JSON</text>
+    <text x="46" y="416" fill="#b5e6d9" font-size="15">60 fps；每帧 52 个动作权重</text>
+    <text x="566" y="391" fill="#f1f5ff" font-size="19" font-weight="700">UE 插件 · 这一步才用目标角色</text>
+    <text x="566" y="416" fill="#c4d3ea" font-size="15">映射动作并烘焙成 AnimSequence</text>
+    <text x="500" y="388" text-anchor="middle" fill="#a9bcdb" font-size="13">读入</text>
+
+    <g fill="none" stroke="#b3c6e3" stroke-width="1.7" marker-end="url(#arrow)">
+      <path d="M180 152v29"/>
+      <path d="M520 152v29"/>
+      <path d="M860 152v29"/>
+      <path d="M344 268h24"/>
+      <path d="M671 268h24"/>
+      <path d="M847 305v27q0 11-11 11H251q-11 0-11 11v4"/>
+      <path d="M457 402h86"/>
+    </g>
+  </g>
+</svg>
