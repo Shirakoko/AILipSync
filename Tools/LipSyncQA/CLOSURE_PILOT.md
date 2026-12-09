@@ -60,9 +60,9 @@ $env:AILIPSYNC_QA_WORK = (Resolve-Path $work).Path
 $env:AILIPSYNC_CLOSURE_CAPTURE = 'video'
 $env:AILIPSYNC_QA_QUIT = '1'
 & $editor (Resolve-Path 'AILipSync.uproject').Path /Game/AILipSync/Demo/L_LipSyncDemo -RenderOffscreen -EnablePlugins=SequencerScripting "-ExecutePythonScript=$capture" -Unattended -NoSplash -NoP4 -NoAnalytics -DDC=AILipSyncClosureLocal -NoZenAutoLaunch
-uv run --with pillow --with imageio-ffmpeg python Tools/LipSyncQA/closure_video.py --work $work --output "$work/closure-comparison.mp4"
+uv run --with pillow --with imageio-ffmpeg python Tools/LipSyncQA/closure_video.py --work $work --output-dir "$work/closure-videos"
 ```
 
-视频包含该批次选中的全部预览样本（最多五组），逐组播放原速与半速对照，三栏共用同一音轨。发布视频前需确认配音授权；仓库示例仅包含 FLEURS 公开录音片段。
+每组选中的预览样本各导出一个独立的 `taro-closure-01.mp4`、`taro-closure-02.mp4` 等（最多五组），仅以 0.5 倍速播放，三栏共用同一音轨。目标目录不能包含同名文件。发布视频前需确认配音授权；仓库示例仅包含 FLEURS 公开录音片段。
 
 只需对比图时，将上面的 `AILIPSYNC_CLOSURE_CAPTURE` 设为 `1`，运行 UE 截取闭唇帧和窗外对照帧，再用 `uv run --with pillow python Tools/LipSyncQA/closure_comparison.py --work $work --output "$work/closure-comparison.png"` 拼图。

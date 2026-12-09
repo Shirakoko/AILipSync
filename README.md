@@ -1,22 +1,34 @@
 # AI Lip Sync · Unreal Engine 5.5
 
+**[网页版：观看五组 Taro 闭唇对照视频](https://shirakoko.github.io/AILipSync/)** · 每段独立播放，仅保留 0.5 倍速。
+
 将录制的配音烘焙为 UE 角色面部动画，适用于剧情对白、NPC 语音和过场动画。推理仅在编辑器中本地执行；游戏直接播放烘焙后的动画资产，无需加载模型。
 
 ## 快速开始
 
-1. **播放样例（无需模型）。** 在已安装 UE 5.5 的 Windows 上运行 `OpenDemo.cmd`，打开 `L_LipSyncDemo`。在内容浏览器的 `AILipSync/Demo/Sample` 中打开 `LS_Starter`，并在 Sequencer 中播放。
-2. **生成口型动画。** 配置本地推理依赖后，在样例关卡的工具栏中选择 **AI Lip Sync**。角色使用 **面部映射资产** → `DA_MetaHumanFaceMap`，音频资产使用 `SW_Starter`，保留默认参数并选择 **生成并预览**。
+1. **播放样例（无需模型）。** 在已安装 UE 5.5 的 Windows 上运行 `OpenDemo.cmd`，打开 `L_LipSyncDemo`。UE 安装在非默认位置时，先设置 `UE55_ROOT`；首次启动若提示编译项目或插件模块，需安装 Visual Studio 2022 的 C++ 游戏开发工具链（可导入 [`.vsconfig`](.vsconfig)）。在内容浏览器的 `AILipSync/Demo/Sample` 中打开 `LS_Starter`，并在 Sequencer 中播放。
+2. **生成口型动画。** 完成下方[本地推理配置](#本地推理配置)后，在样例关卡的工具栏中选择 **AI Lip Sync**。角色使用 **面部映射资产** → `DA_MetaHumanFaceMap`，音频资产使用 `SW_Starter`，保留默认参数并选择 **生成并预览**。
 3. **检查音画同步。** 在 [Sequencer](Docs/images/sequencer-tracks.png) 中对照音轨检查开口、闭唇和停顿。生成的资产位于 `/Game/AILipSync/Generated`，再次生成不会覆盖已有资产。没有匹配的角色或摄像机时，仅生成动画资产，需手动保存。
-
-**本地推理依赖**：[Audio2Face-3D SDK 源码](https://github.com/NVIDIA/Audio2Face-3D-SDK)（配合[本项目的命令行适配器](Tools/Audio2FaceCli/)）、[Claire v2.3.1 模型](https://huggingface.co/nvidia/Audio2Face-3D-v2.3.1-Claire)、[CUDA](https://developer.nvidia.com/cuda-downloads) 和 [TensorRT](https://developer.nvidia.com/tensorrt)。模型和运行库不随仓库分发；仅播放样例无需安装。
 
 ![UE 工具栏中的 AI Lip Sync 入口](Docs/images/toolbar-entry.png)
 
+### 本地推理配置
+
+1. 安装 [CUDA](https://developer.nvidia.com/cuda-downloads) 和 [TensorRT](https://developer.nvidia.com/tensorrt)，按 [NVIDIA 构建说明](https://github.com/NVIDIA/Audio2Face-3D-SDK#building-audio2x-sdk) 编译 Audio2X SDK。本项目默认从 `ThirdParty/CUDA-12.9` 和 `ThirdParty/TensorRT-10.13.3.9` 加载运行库。以下命令从项目根目录运行；将 `AUDIO2X_SDK_DIR` 指向已构建、包含 `include/`、`lib/`、`bin/` 的 `audio2x-sdk` 目录。
+
+   ```powershell
+   cmake -S Tools/Audio2FaceCli -B ThirdParty/RunnerBuild -G "Visual Studio 17 2022" -A x64 "-DAUDIO2X_SDK_DIR=D:/NVIDIA/audio2x-sdk"
+   cmake --build ThirdParty/RunnerBuild --config Release
+   ```
+
+2. 下载 [Claire v2.3.1](https://huggingface.co/nvidia/Audio2Face-3D-v2.3.1-Claire)，按 SDK 的模型准备步骤（`gen_testdata.bat`）生成 TensorRT 引擎。把 Claire 的 `model.json`、`network.trt` 和配置指向的配套文件放入 `ThirdParty/Models/Claire`，保留相对路径。Claire 模型和 NVIDIA 运行库不随仓库分发。
+3. 用 `OpenDemo.cmd --check` 检查默认目录，再从 `OpenDemo.cmd` 启动以载入本地运行库。自定义 CUDA 或 TensorRT 目录时，用 [`Tools/OpenEditor.ps1`](Tools/OpenEditor.ps1) 的 `-Cuda`、`-TensorRt` 参数启动；适配器或模型不在默认位置时，在 **项目设置 → 插件 → AI Lip Sync** 中修改 **后端程序** 和 **模型路径或标识**。
+
 ## 口型推理与动画烘焙
 
-Claire 根据配音预测参考人脸的几何变形，并由求解器将变形转换为下颌张开、闭唇等动作的权重。Claire 推理不使用台词文本、UE 目标角色或摄像机。
+Claire 根据配音预测的是 **NVIDIA 参考脸的变形**，不是 Taro 的动画。SDK 先把参考脸的顶点位移拆成下颌张开、闭唇等动作的权重；CLI 把这些权重整理为 ARKit 52 JSON；UE 再按目标角色的面部绑定，把权重变成该角色能播放的动画曲线。Claire 推理不使用台词文本、UE 目标角色或摄像机。
 
-![总览：配音、模型配置和可选表演参数进入本地 Audio2Face，输出逐帧 ARKit 52 JSON；UE 再按目标角色映射并烘焙动画](Docs/images/workflow.svg)
+![从配音到动画资产：SDK 将参考脸顶点位移求解为动作权重，CLI 输出 ARKit 52 JSON，UE 结合目标角色的面部绑定生成 AnimSequence。](Docs/images/workflow.svg)
 
 ### 输入
 
@@ -42,19 +54,23 @@ SDK 根据 `model_data.npz` 中的基础变形与预测系数，重建参考人�
 
 ![Claire 由音频和情绪预测 PCA 系数；SDK 用系数叠加基础变形，把中性参考脸还原成当前帧的形状](Docs/images/claire-face-reconstruction.svg)
 
-#### 3. 求解 BlendShape 权重
+#### 3. 什么是 BlendShape？SDK 怎么求权重？
 
-**BlendShape** 定义一组预设动作对应的网格顶点位移。求解器为下颌张开、闭唇等动作分配权重，使加权组合尽可能接近重建的参考人脸。同一帧可以同时应用多个动作通道。
+**BlendShape（混合形状）** 是同一张网格从中性姿势变到某个预设动作时，各顶点的位移。比如制作一个 `jawOpen`：让同一张脸从放松变成张嘴，记录下唇、下巴等顶点各移动了多少，不增加顶点，也不改变连接关系。UE 里给骨骼网格保存这类形状的资产数据叫 **Morph Target**。
 
-![BlendShape Solver 将多项预设动作加权叠加，与预测脸型比较，得出该帧的动作权重；图中数字为示意](Docs/images/blendshape-fitting.svg)
+**形状决定怎么动，权重决定动多少。** `jawOpen = 0.5` 表示应用该形状一半的顶点位移，不是张嘴 0.5 度，也不保证换一张脸会张得一样大。同一帧可叠加多个形状：`当前顶点位置 = 中性位置 + Σ(动作权重 × 该动作的顶点位移)`。
 
-本项目按动作名将权重映射至 ARKit 52 通道，并限制在 0–1。缺失的可选通道以 0 填充；若缺少 `jawOpen`、`mouthClose`、`mouthFunnel` 或 `mouthPucker`，则中止生成并报告错误。
+SDK 的求解方向正好相反：**已知上一步重建的参考脸，以及参考脸上的预设动作，反求各动作在这一帧的权重**，让加权合成的脸尽量接近重建结果。这一步仍在 NVIDIA 的参考网格上完成。
+
+![上排以同一组顶点展示 jawOpen 在 0、0.5 和 1 的变形；下排展示 SDK 如何在参考脸上反求多个动作的权重。](Docs/images/blendshape-fitting.svg)
 
 原理参考：[NVIDIA SDK：回归模型](https://github.com/NVIDIA/Audio2Face-3D-SDK/blob/1ca0f02535ed774f5dbcd724a31cd486368dc783/docs/README.md#regression-based-animation) · [NVIDIA SDK：BlendShape 求解器](https://github.com/NVIDIA/Audio2Face-3D-SDK/blob/1ca0f02535ed774f5dbcd724a31cd486368dc783/docs/README.md#blendshape-executors)。
 
-### 推理输出与 UE 资产
+### 第一次转换：SDK 动作权重 → ARKit 52 JSON
 
-推理程序输出 **60 fps 的曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` 列出动作通道，`frames` 每行按通道顺序记录 52 个动作强度权重。第 `i` 帧从 0 编号，对应 `i / 60` 秒。下表为四秒样例的三个通道，数值保留两位小数。
+[项目的 CLI](Tools/Audio2FaceCli/main.cpp#L310) 按动作名将 SDK 求解器的权重对齐到 ARKit 52，并限制在 0–1。缺失的可选通道以 0 填充；若缺少 `jawOpen`、`mouthClose`、`mouthFunnel` 或 `mouthPucker`，则中止生成并报告错误。
+
+输出是 **60 fps 的曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` 列出 52 个动作通道；`frames` 每行按同一顺序保存 52 个权重。第 `i` 帧从 0 编号，对应 `i / 60` 秒。这里传的是**动作名和强度随时间的变化**，不传参考脸顶点、Morph Target 形状或骨骼变换。下表是四秒样例中三个通道的节选。
 
 | 时间 | `jawOpen` 下颌张开 | `mouthClose` 闭唇 | `mouthPucker` 双唇收拢 |
 | --- | ---: | ---: | ---: |
@@ -62,7 +78,13 @@ SDK 根据 `model_data.npz` 中的基础变形与预测系数，重建参考人�
 | 1.75 秒 | 0.00 | 0.13 | 0.28 |
 | 2.50 秒 | 0.26 | 0.03 | 0.04 |
 
-JSON 是中间格式。插件将权重映射到目标角色的 Morph Target 或 MetaHuman 面部控制曲线，并烘焙为 `AnimSequence`。当关卡包含匹配的角色和摄像机时，插件同时生成含面部动画、原始音轨和镜头的 `Level Sequence`。
+### 第二次转换：ARKit 52 权重 → 角色曲线 → UE 动画资产
+
+[UE 插件](Plugins/AILipSyncPlugin/Source/AILipSyncEditor/Private/AILipSyncBake.cpp#L230) 读取 JSON 后逐帧映射。普通角色可把权重写入同名 Morph Target 或显式指定的动画曲线；样例里的 `DA_MetaHumanFaceMap` 则指定 Taro 的面部网格和 `mh_arkit_mapping_pose`。插件用这个 Pose Asset 把一帧的 ARKit 权重组合成 MetaHuman 原生的 `CTRL_expressions_*` 曲线，一个输入动作可以驱动多条控制曲线。
+
+插件把映射后的值写成浮点关键帧，烘焙为绑定目标面部 `Skeleton` 的 `AnimSequence`。播放 Taro 动画时，RigLogic 用这些控制值驱动 Taro 自己的脸。关卡有匹配的角色和摄像机时，插件还会生成包含该动画、原始音轨和镜头的 `Level Sequence`。
+
+**为什么同一份口型数据能用在不同角色上？** ARKit 权重描述的是「做什么、做多强」，目标角色自己的形状或绑定决定「顶点实际怎么动」。两张脸不必有相同的顶点数或拓扑。换成另一套面部绑定时，可复用 JSON 再烘焙，不必重新推理；没有对应面部动作的角色则不能只靠这份 JSON 生成变形。
 
 ## 目标角色接入
 
@@ -75,6 +97,8 @@ JSON 是中间格式。插件将权重映射到目标角色的 Morph Target 或 
 如已有 ARKit 52 JSON，可在内容浏览器中右键单击网格体或映射资产，选择 **AI Lip Sync → Import ARKit 52 Curves…**，直接烘焙动画而无需推理。普通话对白的验证流程见[中文口型质检手册](Tools/LipSyncQA/README.md)。
 
 ## Taro 普通话闭唇修正
+
+这是 Claire 生成原始口型、UE 映射到 Taro 控制曲线之后的独立 QA 后处理。它不参与默认的 **生成并预览**，也不覆盖已有动画。
 
 ### 应用场景与角色适配
 
@@ -94,13 +118,43 @@ JSON 是中间格式。插件将权重映射到目标角色的 Morph Target 或 
 
 ![闭唇修正训练：将原生曲线和对齐信息构成输入特征，拟合人工修正相对原版的改变量，导出岭回归系数矩阵。](Docs/images/closure-training-workflow.svg)
 
+#### 为什么用岭回归
+
+- **要预测的是局部改变量，不是整句口型。** MFA 已定位 `b/p/m` 的起音，Claire 和 Taro 绑定已给出动作基线。脚本目标主要是按比例衰减现有控制值，或把唇部靠拢值推向阈值；输入里已有当前控制值和窗口信息，适合先用低复杂度的线性模型拟合。
+- **录音少，特征又相关。** 训练只有 34 条录音；同一条里的相邻帧并不是独立样本。下颌、抬唇和唇缘曲线也可能一起变化，普通最小二乘容易在相关特征上给出大而互相抵消的系数。[实现](Tools/LipSyncQA/closure_pilot.py#L575) 对系数加 L2 惩罚（`λ = 0.001`），让求解更稳定，同时保留这些协同动作的信息。
+- **便于复现和复核。** 系数直接求解并以 JSON 保存，应用时只需在 CPU 做矩阵乘法。过渡、改动方向和幅度限制来自窗口与后处理约束，不是岭回归自动学到的；窗口外不写入改动。
+
+本次对照验证的是模型能否复现脚本目标。未与无正则回归或神经网络做同条件比较，也未证明模型优于直接运行规则或能替代动画师验收。
+
 ### 同帧对照与留出评估
 
 下图从左到右为五条未参与训练的样本：「把」「巴」「派」「片」「美」，覆盖 `b/p/m`。上半部分为闭唇帧，下半部分为修正窗口外的开口对照帧。每个时间点按 Claire 原版、人工修正、模型修正从上到下排列，使用同一音轨和镜头。
 
 ![五列双唇音的 UE 同帧对照：上半部分为闭唇帧，下半部分为窗外对照帧。](Docs/images/taro-closure-comparison.png)
 
-[播放五组 UE 对照视频（MP4，21 秒）](Docs/videos/taro-closure-comparison.mp4)。视频按与上图相同的顺序播放「把」「巴」「派」「片」「美」。每组先以原速播放，再以 0.5 倍速回放，三栏共用同一音轨。音轨取自前述 FLEURS 数据集（CC BY 4.0），片段经过截取与变速。
+#### 五组独立对照视频
+
+每段 2.8 秒，仅以 0.5 倍速播放。每段的三栏共用同一音轨；音轨取自前述 FLEURS 数据集（CC BY 4.0），片段经过截取与变速。若预览器不显示播放器，可直接打开对应的 MP4。
+
+**01 · 把 /b/** · [打开 MP4](Docs/videos/taro-closure-01.mp4)
+
+<video controls playsinline preload="none" width="768" src="./Docs/videos/taro-closure-01.mp4"></video>
+
+**02 · 巴 /b/** · [打开 MP4](Docs/videos/taro-closure-02.mp4)
+
+<video controls playsinline preload="none" width="768" src="./Docs/videos/taro-closure-02.mp4"></video>
+
+**03 · 派 /p/** · [打开 MP4](Docs/videos/taro-closure-03.mp4)
+
+<video controls playsinline preload="none" width="768" src="./Docs/videos/taro-closure-03.mp4"></video>
+
+**04 · 片 /p/** · [打开 MP4](Docs/videos/taro-closure-04.mp4)
+
+<video controls playsinline preload="none" width="768" src="./Docs/videos/taro-closure-04.mp4"></video>
+
+**05 · 美 /m/** · [打开 MP4](Docs/videos/taro-closure-05.mp4)
+
+<video controls playsinline preload="none" width="768" src="./Docs/videos/taro-closure-05.mp4"></video>
 
 **结论：** 图中五组样本的模型修正与人工修正接近，修正窗口外保留原有开口动作。在人工修正改动的 154 个留出帧上（每帧 23 条曲线），以人工修正曲线为参考，原版的平均绝对误差（MAE）为 0.132475，模型版为 0.000097。该指标衡量对规则目标的拟合程度；整句表演自然度与固定声线训练的收益仍需独立验证。
 

@@ -1,73 +1,87 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 337" role="img" aria-labelledby="title desc">
-  <title id="title">BlendShape 权重求解</title>
-  <desc id="desc">求解器已知参考脸的目标形状，以及每个预设动作对脸部顶点的位移。它叠加加权的位移，并与目标脸比较，得到接近目标的动作组合。右侧数值为示意，多个动作可以同时非零。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 451" role="img" aria-labelledby="title desc">
+  <title id="title">BlendShape：形状存位移，权重定幅度</title>
+  <desc id="desc">上排画出同一个下颌张开形状：权重为 0 时保持中性，0.5 时下唇和下巴顶点移动一半，1 时到达预设形状。各帧的顶点和连接关系不变。下排说明求解器使用重建得到的参考脸和预设形状，通过比较合成脸与参考脸来反求一帧中的多个动作权重。图中数值为示意。</desc>
   <defs>
-    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
-      <path d="M1 1l5 3-5 3" fill="none" stroke="#b3c6e3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1l7 4-7 4" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
+    <g id="upper">
+      <path d="M-54 4l32-16h44l32 16M-54 4h108M-22-12v16m44-16v16" fill="none" stroke="#86a6ca" stroke-width="1.5" stroke-linejoin="round"/>
+      <g fill="#c4d3ea">
+        <circle cx="-54" cy="4" r="3"/><circle cx="-22" cy="-12" r="3"/>
+        <circle cx="22" cy="-12" r="3"/><circle cx="54" cy="4" r="3"/>
+        <circle cx="-22" cy="4" r="2.4"/><circle cx="22" cy="4" r="2.4"/>
+      </g>
+    </g>
+    <path id="neutral-lower" d="M-54 4l32 8h44l32-8M-54 4L0 28 54 4M-22 4v8l22 16 22-16V4" fill="none"/>
+    <style>
+      .heading { fill: #f1f5ff; font-size: 25px; font-weight: 700; }
+      .name { fill: #f1f5ff; font-size: 19px; font-weight: 700; }
+      .detail { fill: #c4d3ea; font-size: 17px; }
+      .lane { fill: #a9c7f0; font-size: 18px; font-weight: 700; }
+      .arrow { fill: none; stroke: #b3c6e3; stroke-width: 1.7; marker-end: url(#arrow); }
+      .moved { fill: none; stroke: #ffc486; stroke-width: 1.7; stroke-linejoin: round; }
+      .points { fill: #ffc486; }
+    </style>
   </defs>
-  <rect width="1040" height="337" rx="18" fill="#101827"/>
+  <rect width="1040" height="451" rx="18" fill="#101827"/>
   <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
-    <text x="28" y="39" fill="#f1f5ff" font-size="23" font-weight="700">BlendShape 权重求解</text>
-    <text x="1012" y="37" text-anchor="end" fill="#a9bcdb" font-size="15">单帧示意 · 数值非实测</text>
-    <path d="M28 52h984" stroke="#344158"/>
+    <text x="28" y="39" class="heading">BlendShape：形状存位移，权重定幅度</text>
+    <path d="M28 54h984" stroke="#344158"/>
 
-    <rect x="28" y="70" width="218" height="217" rx="10" fill="#1b2940" stroke="#506586"/>
-    <rect x="288" y="70" width="375" height="217" rx="10" fill="#1b2940" stroke="#506586"/>
-    <rect x="705" y="70" width="307" height="217" rx="10" fill="#163536" stroke="#4e9c8e"/>
-    <g font-size="19" font-weight="700" fill="#f1f5ff">
-      <text x="46" y="101">01 · 已知目标脸型</text>
-      <text x="306" y="101">02 · 加权叠加预设动作</text>
-      <text x="723" y="101" fill="#c7f4e8">03 · 得到动作权重</text>
+    <rect x="28" y="70" width="984" height="180" rx="12" fill="#152237" stroke="#506586"/>
+    <text x="44" y="99" class="lane">同一个动作 · jawOpen</text>
+    <text x="996" y="99" class="detail" text-anchor="end">同一组顶点和连线；虚线是中性位置</text>
+    <g transform="translate(172 136)">
+      <use href="#upper"/>
+      <use href="#neutral-lower" class="moved"/>
+      <g class="points"><circle cx="-22" cy="12" r="3"/><circle cx="22" cy="12" r="3"/><circle cx="0" cy="28" r="3"/></g>
     </g>
-
-    <g transform="translate(90 120)">
-      <path d="M47 3C22 3 9 18 9 43c0 20 8 37 19 51 6 8 12 13 19 13s13-5 19-13c11-14 19-31 19-51C85 18 72 3 47 3Z"
-        fill="#163536" stroke="#8ed5c6" stroke-width="1.6"/>
-      <path d="M14 29l13 17 20-10 20 10 13-17M27 46L16 66l18 6 13-14 13 14 18-6-11-20M27 46l20 12 20-12M16 66l17 27 14-7 14 7 17-27M34 72l13 14 13-14"
-        fill="none" stroke="#599c94" stroke-width="1.3" stroke-linejoin="round"/>
-      <path d="M26 43h9m24 0h9M38 75q9-5 18 0q-9 12-18 0Z" fill="#112329" stroke="#b4e9dd" stroke-width="1.7" stroke-linecap="round"/>
-      <g fill="#a3ecd9"><circle cx="16" cy="66" r="2"/><circle cx="78" cy="66" r="2"/><circle cx="34" cy="72" r="2"/><circle cx="60" cy="72" r="2"/><circle cx="47" cy="86" r="2"/></g>
+    <g transform="translate(520 136)">
+      <use href="#upper"/>
+      <use href="#neutral-lower" stroke="#919eb2" stroke-width="1.1" stroke-dasharray="3 3"/>
+      <path class="moved" d="M-54 4l32 19h44l32-19M-54 4L0 39 54 4M-22 4v19l22 16 22-16V4"/>
+      <g class="points"><circle cx="-22" cy="23" r="3"/><circle cx="22" cy="23" r="3"/><circle cx="0" cy="39" r="3"/></g>
     </g>
-    <text x="137" y="260" text-anchor="middle" fill="#c4d3ea" font-size="15">上一步还原的参考脸</text>
-
-    <rect x="306" y="119" width="339" height="115" rx="7" fill="#152237"/>
-    <g fill="#e1ebff" font-size="16">
-      <text x="321" y="143">中性参考脸</text>
-      <text x="321" y="167">+ 下颌张开的顶点位移 × w₁</text>
-      <text x="321" y="191">+ 闭唇的顶点位移 × w₂</text>
-      <text x="321" y="215">+ 其他动作的顶点位移 × 对应权重</text>
+    <g transform="translate(868 136)">
+      <use href="#upper"/>
+      <use href="#neutral-lower" stroke="#919eb2" stroke-width="1.1" stroke-dasharray="3 3"/>
+      <path class="moved" d="M-54 4l32 30h44l32-30M-54 4L0 50 54 4M-22 4v30l22 16 22-16V4"/>
+      <g class="points"><circle cx="-22" cy="34" r="3"/><circle cx="22" cy="34" r="3"/><circle cx="0" cy="50" r="3"/></g>
+      <path d="M62 12v22" fill="none" stroke="#ffc486" stroke-width="1.5" marker-end="url(#arrow)"/>
     </g>
-    <text x="306" y="260" fill="#c4d3ea" font-size="15">比较合成脸与左侧的目标脸，调整权重。</text>
-
-    <g fill="#c7f4e8" font-size="15">
-      <text x="723" y="139">jawOpen · 下颌张开</text>
-      <text x="994" y="139" text-anchor="end">0.60</text>
-      <text x="723" y="180">mouthClose · 闭唇</text>
-      <text x="994" y="180" text-anchor="end">0.25</text>
-      <text x="723" y="221">mouthPucker · 双唇收拢</text>
-      <text x="994" y="221" text-anchor="end">0.10</text>
-    </g>
-    <g fill="#29474b">
-      <rect x="723" y="149" width="271" height="8" rx="4"/>
-      <rect x="723" y="190" width="271" height="8" rx="4"/>
-      <rect x="723" y="231" width="271" height="8" rx="4"/>
-    </g>
-    <g fill="#79cdb9">
-      <rect x="723" y="149" width="163" height="8" rx="4"/>
-      <rect x="723" y="190" width="68" height="8" rx="4"/>
-      <rect x="723" y="231" width="27" height="8" rx="4"/>
-    </g>
-    <g fill="#a9cfca" font-size="13">
-      <text x="723" y="262">0 · 无动作</text>
-      <text x="994" y="262" text-anchor="end">1 · 最大强度</text>
+    <path class="arrow" d="M293 150h106"/>
+    <path class="arrow" d="M641 150h106"/>
+    <g text-anchor="middle">
+      <text x="172" y="211" class="name">0 · 中性脸</text>
+      <text x="172" y="234" class="detail">不应用位移</text>
+      <text x="520" y="211" class="name">0.5 · 半幅</text>
+      <text x="520" y="234" class="detail">应用一半位移</text>
+      <text x="868" y="211" class="name">1 · 预设形状</text>
+      <text x="868" y="234" class="detail">应用全部位移</text>
     </g>
 
-    <g fill="none" stroke="#b3c6e3" stroke-width="1.7" marker-end="url(#arrow)">
-      <path d="M251 178h31"/>
-      <path d="M668 178h31"/>
+    <text x="28" y="280" class="lane">SDK 求解时反过来：已知这一帧的脸型，求各动作权重</text>
+    <text x="1012" y="280" class="detail" text-anchor="end">数值仅为示意</text>
+    <g fill="#1b2940" stroke="#506586">
+      <rect x="28" y="295" width="296" height="105" rx="9"/>
+      <rect x="372" y="295" width="296" height="105" rx="9"/>
     </g>
-    <path d="M28 302h984" stroke="#344158"/>
-    <text x="28" y="324" fill="#a9bcdb" font-size="15">下颌张开、闭唇、双唇收拢等动作通道可在同一帧叠加。</text>
+    <rect x="716" y="295" width="296" height="105" rx="9" fill="#163536" stroke="#4e9c8e"/>
+    <text x="44" y="323" class="name">已知两样东西</text>
+    <text x="44" y="351" class="detail">这一帧重建出的参考脸</text>
+    <text x="44" y="377" class="detail">同一参考网格上的预设动作</text>
+    <text x="388" y="323" class="name">加权合成并比较</text>
+    <text x="388" y="351" class="detail">中性脸 + 各动作位移 × 权重</text>
+    <text x="388" y="377" class="detail">调整权重，使合成脸接近参考脸</text>
+    <text x="732" y="323" class="name" style="fill:#c7f4e8">得到这一帧的动作权重</text>
+    <text x="732" y="351" class="detail" style="fill:#b5e6d9">下颌张开 jawOpen</text>
+    <text x="732" y="377" class="detail" style="fill:#b5e6d9">双唇收拢 mouthPucker</text>
+    <text x="996" y="351" class="detail" style="fill:#b5e6d9" text-anchor="end">0.60</text>
+    <text x="996" y="377" class="detail" style="fill:#b5e6d9" text-anchor="end">0.25</text>
+    <path class="arrow" d="M332 348h32"/>
+    <path class="arrow" d="M676 348h32"/>
+    <path d="M28 415h984" stroke="#344158"/>
+    <text x="28" y="438" class="detail">每一帧可以同时应用多个动作；传给 UE 的是动作权重，不是这一组顶点。</text>
   </g>
 </svg>

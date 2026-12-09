@@ -1,0 +1,247 @@
+<!doctype html>
+<!-- Generated from README.md by Tools/build_readme_site.py. -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Lip Sync · Unreal Engine 5.5</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #fff; --ink: #1f2328; --link: #0969da;
+      --line: #d1d9e0; --muted: #59636e; --quiet: #f6f8fa;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #0d1117; --ink: #e6edf3; --link: #79c0ff;
+        --line: #30363d; --muted: #a7b0bb; --quiet: #161b22;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--paper); color: var(--ink);
+      font: 16px/1.65 system-ui, "Microsoft YaHei", sans-serif;
+      overflow-wrap: break-word;
+    }
+    main { max-width: 1016px; margin: auto; padding: clamp(20px, 5vw, 52px); }
+    h1, h2, h3, h4 { line-height: 1.3; margin: 1.3em 0 .65em; scroll-margin-top: 16px; }
+    h1, h2 { padding-bottom: .28em; border-bottom: 1px solid var(--line); }
+    h1 { margin-top: 0; font-size: clamp(1.65rem, 4.5vw, 2.1rem); }
+    h2 { font-size: 1.5rem; }
+    a { color: var(--link); text-underline-offset: .17em; }
+    a:focus-visible, video:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+    img { max-width: 100%; height: auto; }
+    video {
+      display: block; width: 100%; max-width: 768px; height: auto;
+      aspect-ratio: 768 / 332; background: #101827; border-radius: 6px; margin-bottom: 24px;
+    }
+    code, pre { font-family: ui-monospace, Consolas, monospace; }
+    code { font-size: .9em; background: var(--quiet); border-radius: 4px; padding: .12em .28em; }
+    pre { background: var(--quiet); padding: 16px; border-radius: 6px; overflow-x: auto; }
+    pre code { padding: 0; }
+    blockquote { margin: 0; padding: 0 1em; border-left: 3px solid var(--line); color: var(--muted); }
+    table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+    th, td { border: 1px solid var(--line); padding: .4em .7em; min-width: 6rem; }
+    th { background: var(--quiet); }
+  </style>
+</head>
+<body>
+<main>
+<h1 id="ai-lip-sync--unreal-engine-55">AI Lip Sync · Unreal Engine 5.5</h1>
+<p><strong><a href="https://shirakoko.github.io/AILipSync/">网页版：观看五组 Taro 闭唇对照视频</a></strong> · 每段独立播放，仅保留 0.5 倍速。</p>
+<p>将录制的配音烘焙为 UE 角色面部动画，适用于剧情对白、NPC 语音和过场动画。推理仅在编辑器中本地执行；游戏直接播放烘焙后的动画资产，无需加载模型。</p>
+<h2 id="快速开始">快速开始</h2>
+<ol>
+<li><strong>播放样例（无需模型）。</strong> 在已安装 UE 5.5 的 Windows 上运行 <code>OpenDemo.cmd</code>，打开 <code>L_LipSyncDemo</code>。UE 安装在非默认位置时，先设置 <code>UE55_ROOT</code>；首次启动若提示编译项目或插件模块，需安装 Visual Studio 2022 的 C++ 游戏开发工具链（可导入 <a href="https://github.com/Shirakoko/AILipSync/blob/main/.vsconfig"><code>.vsconfig</code></a>）。在内容浏览器的 <code>AILipSync/Demo/Sample</code> 中打开 <code>LS_Starter</code>，并在 Sequencer 中播放。</li>
+<li><strong>生成口型动画。</strong> 完成下方<a href="#%E6%9C%AC%E5%9C%B0%E6%8E%A8%E7%90%86%E9%85%8D%E7%BD%AE">本地推理配置</a>后，在样例关卡的工具栏中选择 <strong>AI Lip Sync</strong>。角色使用 <strong>面部映射资产</strong> → <code>DA_MetaHumanFaceMap</code>，音频资产使用 <code>SW_Starter</code>，保留默认参数并选择 <strong>生成并预览</strong>。</li>
+<li><strong>检查音画同步。</strong> 在 <a href="images/sequencer-tracks.png">Sequencer</a> 中对照音轨检查开口、闭唇和停顿。生成的资产位于 <code>/Game/AILipSync/Generated</code>，再次生成不会覆盖已有资产。没有匹配的角色或摄像机时，仅生成动画资产，需手动保存。</li>
+</ol>
+<p><img src="images/toolbar-entry.png" alt="UE 工具栏中的 AI Lip Sync 入口" /></p>
+<h3 id="本地推理配置">本地推理配置</h3>
+<ol>
+<li>
+<p>安装 <a href="https://developer.nvidia.com/cuda-downloads">CUDA</a> 和 <a href="https://developer.nvidia.com/tensorrt">TensorRT</a>，按 <a href="https://github.com/NVIDIA/Audio2Face-3D-SDK#building-audio2x-sdk">NVIDIA 构建说明</a> 编译 Audio2X SDK。本项目默认从 <code>ThirdParty/CUDA-12.9</code> 和 <code>ThirdParty/TensorRT-10.13.3.9</code> 加载运行库。以下命令从项目根目录运行；将 <code>AUDIO2X_SDK_DIR</code> 指向已构建、包含 <code>include/</code>、<code>lib/</code>、<code>bin/</code> 的 <code>audio2x-sdk</code> 目录。</p>
+<pre><code class="language-powershell">cmake -S Tools/Audio2FaceCli -B ThirdParty/RunnerBuild -G &quot;Visual Studio 17 2022&quot; -A x64 &quot;-DAUDIO2X_SDK_DIR=D:/NVIDIA/audio2x-sdk&quot;
+cmake --build ThirdParty/RunnerBuild --config Release
+</code></pre>
+</li>
+<li>
+<p>下载 <a href="https://huggingface.co/nvidia/Audio2Face-3D-v2.3.1-Claire">Claire v2.3.1</a>，按 SDK 的模型准备步骤（<code>gen_testdata.bat</code>）生成 TensorRT 引擎。把 Claire 的 <code>model.json</code>、<code>network.trt</code> 和配置指向的配套文件放入 <code>ThirdParty/Models/Claire</code>，保留相对路径。Claire 模型和 NVIDIA 运行库不随仓库分发。</p>
+</li>
+<li>
+<p>用 <code>OpenDemo.cmd --check</code> 检查默认目录，再从 <code>OpenDemo.cmd</code> 启动以载入本地运行库。自定义 CUDA 或 TensorRT 目录时，用 <a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/OpenEditor.ps1"><code>Tools/OpenEditor.ps1</code></a> 的 <code>-Cuda</code>、<code>-TensorRt</code> 参数启动；适配器或模型不在默认位置时，在 <strong>项目设置 → 插件 → AI Lip Sync</strong> 中修改 <strong>后端程序</strong> 和 <strong>模型路径或标识</strong>。</p>
+</li>
+</ol>
+<h2 id="口型推理与动画烘焙">口型推理与动画烘焙</h2>
+<p>Claire 根据配音预测参考人脸的几何变形，并由求解器将变形转换为下颌张开、闭唇等动作的权重。Claire 推理不使用台词文本、UE 目标角色或摄像机。</p>
+<p><img src="images/workflow.svg" alt="总览：配音、模型配置和可选表演参数进入本地 Audio2Face，输出逐帧 ARKit 52 JSON；UE 再按目标角色映射并烘焙动画" /></p>
+<h3 id="输入">输入</h3>
+<ul>
+<li><strong>配音</strong>：本地 WAV 必须为 <strong>16 kHz、单声道、16 位 PCM</strong>。使用 UE 的单声道或立体声 <strong>Sound Wave</strong> 时，插件生成符合规格的临时 WAV，不修改原资产。</li>
+<li><strong>模型配置</strong>：<code>model.json</code> 指向 Claire 的 TensorRT 引擎、参考脸数据和求解数据。模型计算在本机 NVIDIA GPU 上运行。</li>
+<li><strong>表演参数（可选）</strong>：情绪权重范围为 0–1，可混合，由作者为整段配音指定。上半脸与下半脸的动作幅度和平滑强度可分别调节。</li>
+</ul>
+<h3 id="推理流程">推理流程</h3>
+<h4 id="1-逐帧提取音频上下文">1. 逐帧提取音频上下文</h4>
+<p>程序将 PCM 样本转换为浮点波形。对每个动画时刻 <code>t</code>，Claire 读取以该时刻为中心的 <strong>8,320 个采样点（0.52 秒）</strong>。相邻输出帧相隔约 16.7 毫秒，因此音频窗口大幅重叠。0.52 秒表示单帧推理的音频上下文长度，60 fps 表示动画输出帧率。</p>
+<p><img src="images/claire-audio-window.svg" alt="相邻两帧各读取 0.52 秒的声音，窗口中心相隔约 16.7 毫秒" /></p>
+<h4 id="2-预测并重建参考人脸">2. 预测并重建参考人脸</h4>
+<p>Claire 采用基于 Wav2Vec 2.0（CNN / Transformer）的回归模型，从波形提取声学特征，并结合预设情绪预测窗口中心时刻的参考人脸形状。该过程不需要转录文本。皮肤和舌头的变形以 <strong>PCA 系数</strong> 表示。</p>
+<blockquote>
+<p>**PCA（主成分分析）**用一组基础变形表示复杂的面部变化。每个系数表示对应变形的方向和幅度，不直接对应开口、闭唇等动作。</p>
+</blockquote>
+<p>SDK 根据 <code>model_data.npz</code> 中的基础变形与预测系数，重建参考人脸顶点相对中性形状的位移，并应用皮肤动作的幅度和平滑参数。此阶段不涉及 UE 目标角色。</p>
+<p><img src="images/claire-face-reconstruction.svg" alt="Claire 由音频和情绪预测 PCA 系数；SDK 用系数叠加基础变形，把中性参考脸还原成当前帧的形状" /></p>
+<h4 id="3-求解-blendshape-权重">3. 求解 BlendShape 权重</h4>
+<p><strong>BlendShape</strong> 定义一组预设动作对应的网格顶点位移。求解器为下颌张开、闭唇等动作分配权重，使加权组合尽可能接近重建的参考人脸。同一帧可以同时应用多个动作通道。</p>
+<p><img src="images/blendshape-fitting.svg" alt="BlendShape Solver 将多项预设动作加权叠加，与预测脸型比较，得出该帧的动作权重；图中数字为示意" /></p>
+<p>本项目按动作名将权重映射至 ARKit 52 通道，并限制在 0–1。缺失的可选通道以 0 填充；若缺少 <code>jawOpen</code>、<code>mouthClose</code>、<code>mouthFunnel</code> 或 <code>mouthPucker</code>，则中止生成并报告错误。</p>
+<p>原理参考：<a href="https://github.com/NVIDIA/Audio2Face-3D-SDK/blob/1ca0f02535ed774f5dbcd724a31cd486368dc783/docs/README.md#regression-based-animation">NVIDIA SDK：回归模型</a> · <a href="https://github.com/NVIDIA/Audio2Face-3D-SDK/blob/1ca0f02535ed774f5dbcd724a31cd486368dc783/docs/README.md#blendshape-executors">NVIDIA SDK：BlendShape 求解器</a>。</p>
+<h3 id="推理输出与-ue-资产">推理输出与 UE 资产</h3>
+<p>推理程序输出 <strong>60 fps 的曲线 JSON</strong>（<code>ailipsync.arkit52.v1</code>）。<code>channels</code> 列出动作通道，<code>frames</code> 每行按通道顺序记录 52 个动作强度权重。第 <code>i</code> 帧从 0 编号，对应 <code>i / 60</code> 秒。下表为四秒样例的三个通道，数值保留两位小数。</p>
+<table>
+<thead>
+<tr>
+<th>时间</th>
+<th style="text-align:right"><code>jawOpen</code> 下颌张开</th>
+<th style="text-align:right"><code>mouthClose</code> 闭唇</th>
+<th style="text-align:right"><code>mouthPucker</code> 双唇收拢</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.50 秒</td>
+<td style="text-align:right">0.37</td>
+<td style="text-align:right">0.00</td>
+<td style="text-align:right">0.00</td>
+</tr>
+<tr>
+<td>1.75 秒</td>
+<td style="text-align:right">0.00</td>
+<td style="text-align:right">0.13</td>
+<td style="text-align:right">0.28</td>
+</tr>
+<tr>
+<td>2.50 秒</td>
+<td style="text-align:right">0.26</td>
+<td style="text-align:right">0.03</td>
+<td style="text-align:right">0.04</td>
+</tr>
+</tbody>
+</table>
+<p>JSON 是中间格式。插件将权重映射到目标角色的 Morph Target 或 MetaHuman 面部控制曲线，并烘焙为 <code>AnimSequence</code>。当关卡包含匹配的角色和摄像机时，插件同时生成含面部动画、原始音轨和镜头的 <code>Level Sequence</code>。</p>
+<h2 id="目标角色接入">目标角色接入</h2>
+<p>将 <a href="https://github.com/Shirakoko/AILipSync/tree/main/Plugins/AILipSyncPlugin">AILipSyncPlugin</a> 复制到目标 UE 5.5 项目的 <code>Plugins/</code>，启用并编译。</p>
+<ul>
+<li><strong>52 个 Morph Target 与 ARKit 通道逐一同名</strong>：选择 <strong>骨骼网格体</strong>。</li>
+<li><strong>名称不一致或仅需部分通道</strong>：创建 <strong>面部映射资产</strong>（<code>AILipSyncRigMap</code>），设置 <strong>Target Mesh</strong> 和 <strong>Channels</strong>。</li>
+<li><strong>MetaHuman</strong>：在面部映射资产中指定面部网格，将 <strong>Face Pose Asset</strong> 设为使用同一 Skeleton 的 <code>mh_arkit_mapping_pose</code>，无需配置 <strong>Channels</strong>。</li>
+</ul>
+<p>如已有 ARKit 52 JSON，可在内容浏览器中右键单击网格体或映射资产，选择 <strong>AI Lip Sync → Import ARKit 52 Curves…</strong>，直接烘焙动画而无需推理。普通话对白的验证流程见<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/README.md">中文口型质检手册</a>。</p>
+<h2 id="taro-普通话闭唇修正">Taro 普通话闭唇修正</h2>
+<p>这是 Claire 生成原始口型、UE 映射到 Taro 控制曲线之后的独立 QA 后处理。它不参与默认的 <strong>生成并预览</strong>，也不覆盖已有动画。</p>
+<h3 id="应用场景与角色适配">应用场景与角色适配</h3>
+<p>关键剧情的对白特写更容易暴露双唇音的闭合偏差。以 Taro 为例，下颌开度接近零时，抬唇和唇缘拉伸仍可能留下唇缝，因此需要在目标角色的面部绑定上校准。对配音声线稳定的角色，可将历史配音与动画师验收过的曲线配对训练，将局部修正经验复用于新对白，目标是减少重复返修并保留原有表演。</p>
+<h3 id="1-数据集构建">1. 数据集构建</h3>
+<ol>
+<li><strong>选取录音。</strong> 从 <a href="https://huggingface.co/datasets/google/fleurs/tree/d7c758a6dceecd54a98cac43404d3d576e721f07">Google FLEURS 普通话 <code>cmn_hans_cn/dev</code></a> 抽取 50 条录音（Conneau 等，2022，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>），排除已有质检样本及重复台词。本轮使用公开语料，未使用角色专属配音。</li>
+<li><strong>构建监督样本。</strong> 使用 Claire v2.3.1 从配音生成 60 fps ARKit 曲线，UE 将其映射为 Taro 原生控制；<a href="#mfa-%E5%BC%BA%E5%88%B6%E5%AF%B9%E9%BD%90%E5%8E%9F%E7%90%86">MFA 强制对齐</a>提供 <code>b/p/m</code> 的起始时间。人工修正曲线由脚本按人工设定的规则生成，标签来源记为 <code>synthetic</code>。规则在闭唇窗口内限制下颌开度、增强唇部靠拢，并衰减抬唇和唇缘拉伸等动作；两侧最多各设两帧过渡，修正范围外沿用原曲线。每帧的监督目标为<strong>人工修正曲线减去原始曲线</strong>。</li>
+<li><strong>划分训练与评估。</strong> 保留 42 条包含有效闭唇窗口的录音，按音频指纹和台词分组，划分为 34 条训练样本和 8 条留出样本。</li>
+</ol>
+<h3 id="2-训练方法">2. 训练方法</h3>
+<p>闭唇修正采用<strong>监督学习：独立训练多输出岭回归</strong>，未执行监督微调（SFT）。预训练的 <strong>NVIDIA Audio2Face-3D Claire v2.3.1</strong> 仅负责生成原始口型，MFA 负责音素对齐，两者的参数均保持固定。修正模型的系数直接从训练样本求解，无需加载预训练修正权重。</p>
+<p>对闭唇窗口及过渡范围内的每帧构造 29 维输入特征，以 23 条原生曲线的改变量作为标签。对低频音素加权，用 NumPy 求解带 L2 正则的最小二乘问题，得到 <code>29 × 23</code> 的系数矩阵。应用时用同一特征计算改变量，经约束后叠加至原始曲线。</p>
+<p><img src="images/closure-training-workflow.svg" alt="闭唇修正训练：将原生曲线和对齐信息构成输入特征，拟合人工修正相对原版的改变量，导出岭回归系数矩阵。" /></p>
+<h4 id="为什么用岭回归">为什么用岭回归</h4>
+<ul>
+<li><strong>要预测的是局部改变量，不是整句口型。</strong> MFA 已定位 <code>b/p/m</code> 的起音，Claire 和 Taro 绑定已给出动作基线。脚本目标主要是按比例衰减现有控制值，或把唇部靠拢值推向阈值；输入里已有当前控制值和窗口信息，适合先用低复杂度的线性模型拟合。</li>
+<li><strong>录音少，特征又相关。</strong> 训练只有 34 条录音；同一条里的相邻帧并不是独立样本。下颌、抬唇和唇缘曲线也可能一起变化，普通最小二乘容易在相关特征上给出大而互相抵消的系数。<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/closure_pilot.py#L575">实现</a> 对系数加 L2 惩罚（<code>λ = 0.001</code>），让求解更稳定，同时保留这些协同动作的信息。</li>
+<li><strong>便于复现和复核。</strong> 系数直接求解并以 JSON 保存，应用时只需在 CPU 做矩阵乘法。过渡、改动方向和幅度限制来自窗口与后处理约束，不是岭回归自动学到的；窗口外不写入改动。</li>
+</ul>
+<p>本次对照验证的是模型能否复现脚本目标。未与无正则回归或神经网络做同条件比较，也未证明模型优于直接运行规则或能替代动画师验收。</p>
+<h3 id="同帧对照与留出评估">同帧对照与留出评估</h3>
+<p>下图从左到右为五条未参与训练的样本：「把」「巴」「派」「片」「美」，覆盖 <code>b/p/m</code>。上半部分为闭唇帧，下半部分为修正窗口外的开口对照帧。每个时间点按 Claire 原版、人工修正、模型修正从上到下排列，使用同一音轨和镜头。</p>
+<p><img src="images/taro-closure-comparison.png" alt="五列双唇音的 UE 同帧对照：上半部分为闭唇帧，下半部分为窗外对照帧。" /></p>
+<h4 id="五组独立对照视频">五组独立对照视频</h4>
+<p>每段 2.8 秒，仅以 0.5 倍速播放。每段的三栏共用同一音轨；音轨取自前述 FLEURS 数据集（CC BY 4.0），片段经过截取与变速。若预览器不显示播放器，可直接打开对应的 MP4。</p>
+<p><strong>01 · 把 /b/</strong> · <a href="videos/taro-closure-01.mp4">打开 MP4</a></p>
+<p><video controls playsinline preload="none" width="768" height="332" src="videos/taro-closure-01.mp4"></video></p>
+<p><strong>02 · 巴 /b/</strong> · <a href="videos/taro-closure-02.mp4">打开 MP4</a></p>
+<p><video controls playsinline preload="none" width="768" height="332" src="videos/taro-closure-02.mp4"></video></p>
+<p><strong>03 · 派 /p/</strong> · <a href="videos/taro-closure-03.mp4">打开 MP4</a></p>
+<p><video controls playsinline preload="none" width="768" height="332" src="videos/taro-closure-03.mp4"></video></p>
+<p><strong>04 · 片 /p/</strong> · <a href="videos/taro-closure-04.mp4">打开 MP4</a></p>
+<p><video controls playsinline preload="none" width="768" height="332" src="videos/taro-closure-04.mp4"></video></p>
+<p><strong>05 · 美 /m/</strong> · <a href="videos/taro-closure-05.mp4">打开 MP4</a></p>
+<p><video controls playsinline preload="none" width="768" height="332" src="videos/taro-closure-05.mp4"></video></p>
+<p><strong>结论：</strong> 图中五组样本的模型修正与人工修正接近，修正窗口外保留原有开口动作。在人工修正改动的 154 个留出帧上（每帧 23 条曲线），以人工修正曲线为参考，原版的平均绝对误差（MAE）为 0.132475，模型版为 0.000097。该指标衡量对规则目标的拟合程度；整句表演自然度与固定声线训练的收益仍需独立验证。</p>
+<h3 id="模型文件与复用">模型文件与复用</h3>
+<p>仓库随附 <a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/Models/taro_mandarin_closure.json"><code>taro_mandarin_closure.json</code></a>，保存线性模型系数及其输入、输出约定。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema</code>、<code>rig</code></td>
+<td>格式标识 <code>ailipsync.taro_closure.ridge</code>；适用的 Taro 网格、Pose Asset 与帧率（60 fps）。</td>
+</tr>
+<tr>
+<td><code>feature_order</code>、<code>all_features_envelope_weighted</code></td>
+<td>常数、当前帧的 23 条控制值、<code>b/p/m</code> 三维编码、窗内位置、过渡权重，共 29 维。全部特征乘以当前帧的窗口权重。</td>
+</tr>
+<tr>
+<td><code>channels</code>、<code>coefficients</code></td>
+<td>23 条输出控制曲线的顺序，以及 <code>29 × 23</code> 系数矩阵。矩阵每一行对应一个输入特征，每一列对应一个曲线改变量。</td>
+</tr>
+<tr>
+<td><code>teacher</code>、<code>label_source</code>、<code>ridge</code>、<code>phone_fit_weights</code></td>
+<td>脚本目标及窗口参数、标签来源（<code>synthetic</code>）、岭回归正则系数和音素样本权重。</td>
+</tr>
+<tr>
+<td><code>source</code>、<code>split_assignments</code></td>
+<td>语料来源与逐条训练／留出划分。</td>
+</tr>
+</tbody>
+</table>
+<p>可直接加载权重处理新配音。在已激活 MFA 环境的 PowerShell 中，从项目根目录运行：</p>
+<pre><code class="language-powershell">.\Tools\LipSyncQA\run_closure_pilot.ps1 -WavDir 'D:\StudioAudio\WAV' -Manifest 'D:\StudioAudio\lines.json' -Model '.\Tools\LipSyncQA\Models\taro_mandarin_closure.json'
+</code></pre>
+<p>已有对齐数据可按<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/CLOSURE_PILOT.md">试跑手册</a>复用；三种对照序列的资产路径见 <code>closure_preview_result.json</code>。权重仅适用于匹配的 Taro 面部网格、Pose Asset 和帧率，不改变默认的 Claire 生成流程。</p>
+<h3 id="mfa-强制对齐原理">MFA 强制对齐原理</h3>
+<p>MFA（Montreal Forced Aligner，蒙特利尔强制对齐工具）将录音与已知台词对齐，输出词与音素的起止时间，供闭唇窗口定位使用。</p>
+<p><img src="images/mfa-forced-alignment.svg" alt="MFA 强制对齐示意：录音生成声学特征，台词经发音词典生成约束路径，解码将两者对齐为词与音素区间。" /></p>
+<p>录音经分帧提取 MFCC 等声学特征，台词则由发音词典扩展为受词序约束的候选发音与停顿路径。解码器结合 GMM-HMM 声学模型的评分，选择与录音最匹配的状态路径，并将边界转换为 TextGrid 或 JSON 中的时间区间。录音与台词不符、发音偏离词典或音质较差时，边界精度可能下降。</p>
+<p>本项目使用 <strong>MFA 3.4.5</strong>、<a href="https://github.com/MontrealCorpusTools/mfa-models/releases/tag/acoustic-mandarin_mfa-v3.0.0">普通话声学模型 v3.0.0</a> 和<a href="https://github.com/MontrealCorpusTools/mfa-models/releases/tag/dictionary-mandarin_china_mfa-v3.0.0">普通话（中国）词典 v3.0.0</a>。<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/lipsync_qa.py#L312">调用入口</a> 配对 WAV 和分词后的 <code>.lab</code> 文本，调用 <code>mfa align</code> 导出 JSON。<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/lipsync_qa.py#L218"><code>read_mfa</code></a> 从 <code>words</code> 和 <code>phones</code> 层读取区间，将音素 <code>p / pʰ / m</code> 对应到拼音声母 <code>b / p / m</code>；<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/lipsync_qa.py#L245"><code>detect</code></a> 据此确定闭唇评估窗口。</p>
+<table>
+<thead>
+<tr>
+<th>处理阶段</th>
+<th>MFA 3.4.5 上游实现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>命令入口和流程调度</td>
+<td><a href="https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner/blob/247aef6778419cb21b52e90793d53ae21c22034c/montreal_forced_aligner/command_line/align.py#L112-L152"><code>align_corpus_cli</code></a> 创建预训练对齐器、运行并导出</td>
+</tr>
+<tr>
+<td>音频特征</td>
+<td><a href="https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner/blob/247aef6778419cb21b52e90793d53ae21c22034c/montreal_forced_aligner/corpus/acoustic_corpus.py#L353-L375"><code>generate_features</code></a> 提取并处理 MFCC 等特征</td>
+</tr>
+<tr>
+<td>台词约束和声学搜索</td>
+<td><a href="https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner/blob/247aef6778419cb21b52e90793d53ae21c22034c/montreal_forced_aligner/alignment/multiprocessing.py#L383"><code>CompileTrainGraphsFunction</code></a> 编译约束图，<a href="https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner/blob/247aef6778419cb21b52e90793d53ae21c22034c/montreal_forced_aligner/alignment/multiprocessing.py#L576"><code>AlignFunction</code></a> 调用 Kalpy 的 GMM 对齐器</td>
+</tr>
+<tr>
+<td>对齐主流程和导出</td>
+<td><a href="https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner/blob/247aef6778419cb21b52e90793d53ae21c22034c/montreal_forced_aligner/alignment/base.py#L244-L290"><code>CorpusAligner.align</code></a> 收集区间，<a href="https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner/blob/247aef6778419cb21b52e90793d53ae21c22034c/montreal_forced_aligner/textgrid.py#L611-L628">JSON 分支</a> 写出 <code>[start, end, label]</code></td>
+</tr>
+</tbody>
+</table>
+</main>
+</body>
+</html>
