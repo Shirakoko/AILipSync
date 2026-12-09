@@ -33,7 +33,7 @@
     img { max-width: 100%; height: auto; }
     video {
       display: block; width: 100%; max-width: 768px; height: auto;
-      aspect-ratio: 768 / 332; background: #101827; border-radius: 6px; margin-bottom: 24px;
+      aspect-ratio: auto 768 / 332; background: #101827; border-radius: 6px; margin-bottom: 24px;
     }
     code, pre { font-family: ui-monospace, Consolas, monospace; }
     code { font-size: .9em; background: var(--quiet); border-radius: 4px; padding: .12em .28em; }
@@ -52,11 +52,22 @@
 <p>将配音烘焙为 UE 角色面部动画，适用于剧情对白、NPC 语音和过场动画。模型推理在编辑器内本地运行，游戏端直接播放烘焙后的动画资产。</p>
 <h2 id="快速开始">快速开始</h2>
 <ol>
-<li><strong>播放预烘焙样例。</strong> 在装有 UE 5.5 的 Windows 上运行 <code>OpenDemo.cmd</code>，打开 <code>L_LipSyncDemo</code>。自定义 UE 安装路径可通过 <code>UE55_ROOT</code> 指定。首次启动若提示编译模块，安装 Visual Studio 2022 的 C++ 游戏开发工具链（可导入 <a href="https://github.com/Shirakoko/AILipSync/blob/main/.vsconfig"><code>.vsconfig</code></a>）。在内容浏览器的 <code>AILipSync/Demo/Sample</code> 中打开 <code>LS_Starter</code>，在 Sequencer 中播放。</li>
-<li><strong>生成口型动画。</strong> 完成下方<a href="#%E6%9C%AC%E5%9C%B0%E6%8E%A8%E7%90%86%E9%85%8D%E7%BD%AE">本地推理配置</a>后，在样例关卡的工具栏中选择 <strong>AI Lip Sync</strong>。角色使用 <strong>面部映射资产</strong> → <code>DA_MetaHumanFaceMap</code>，音频资产使用 <code>SW_Starter</code>，保留默认参数并选择 <strong>生成并预览</strong>。</li>
-<li><strong>检查音画同步。</strong> 在 <a href="images/sequencer-tracks.png">Sequencer</a> 中对照音轨检查开口、闭唇和停顿。每次在 <code>/Game/AILipSync/Generated</code> 下创建独立命名的资产。预览序列需要匹配的角色和摄像机；缺少任一项时，仅创建动画资产，需手动保存。</li>
-</ol>
+<li>
+<p><strong>播放预烘焙样例。</strong> 在装有 UE 5.5 的 Windows 上运行 <code>OpenDemo.cmd</code>，打开 <code>L_LipSyncDemo</code>。自定义 UE 安装路径可通过 <code>UE55_ROOT</code> 指定。首次启动若提示编译模块，安装 Visual Studio 2022 的 C++ 游戏开发工具链（可导入 <a href="https://github.com/Shirakoko/AILipSync/blob/main/.vsconfig"><code>.vsconfig</code></a>）。在内容浏览器的 <code>AILipSync/Demo/Sample</code> 中打开 <code>LS_Starter</code>，在 Sequencer 中播放。</p>
+</li>
+<li>
+<p><strong>生成口型动画。</strong> 完成下方<a href="#%E6%9C%AC%E5%9C%B0%E6%8E%A8%E7%90%86%E9%85%8D%E7%BD%AE">本地推理配置</a>后，在样例关卡的工具栏点击 <strong>AI Lip Sync</strong>，打开 <strong>AI 口型</strong> 面板。</p>
 <p><img src="images/toolbar-entry.png" alt="UE 工具栏中的 AI Lip Sync 入口" /></p>
+<p>在 <strong>角色</strong> 中选择 <strong>面部映射资产</strong>，从资产下拉列表选择 <code>DA_MetaHumanFaceMap</code>。</p>
+<p><img src="images/generation-pick-face-map.png" alt="在角色资产列表中选择 DA_MetaHumanFaceMap" /></p>
+<p>展开 <strong>音频资产</strong>，搜索并选择 <code>SW_Starter</code>。保留默认参数，点击面板底部的 <strong>生成并预览</strong>。</p>
+<p><img src="images/generation-pick-audio.png" alt="在音频资产列表中搜索并选择 SW_Starter" /></p>
+</li>
+<li>
+<p><strong>检查音画同步。</strong> 在 <strong>Sequencer</strong> 中沿时间轴播放或拖动播放头，对照音轨检查开口、闭唇和停顿。每次在 <code>/Game/AILipSync/Generated</code> 下创建独立命名的资产。预览序列需要匹配的角色和摄像机；缺少任一项时，仅创建动画资产，需手动保存。</p>
+<p><img src="images/sequencer-tracks.png" alt="Sequencer 时间轴中的镜头画面、音频波形和 Face 轨道" /></p>
+</li>
+</ol>
 <h3 id="本地推理配置">本地推理配置</h3>
 <ol>
 <li>
@@ -134,7 +145,7 @@ cmake --build ThirdParty/RunnerBuild --config Release
 <h3 id="角色曲线映射与动画烘焙">角色曲线映射与动画烘焙</h3>
 <p><a href="https://github.com/Shirakoko/AILipSync/blob/main/Plugins/AILipSyncPlugin/Source/AILipSyncEditor/Private/AILipSyncBake.cpp#L230">UE 插件</a> 将 ARKit 权重逐帧映射为目标曲线。直接映射模式支持同名 Morph Target 或显式配置的目标曲线。Taro 使用 <code>DA_MetaHumanFaceMap</code> 指定面部网格与 <code>mh_arkit_mapping_pose</code>，由 Pose Asset 将 ARKit 权重转换为 MetaHuman 原生 <code>CTRL_expressions_*</code> 控制值。一个 ARKit 通道可驱动多条控制曲线。</p>
 <p>插件将映射结果写为浮点关键帧，生成绑定目标面部 <code>Skeleton</code> 的 <code>AnimSequence</code>。播放时，MetaHuman RigLogic 根据原生控制曲线驱动面部变形。若关卡包含匹配的角色和摄像机，插件同时生成包含动画、原始音轨和镜头的 <code>Level Sequence</code>。</p>
-<p><strong>跨角色复用。</strong> ARKit 52 JSON 提供动作权重，面部绑定和形变由目标角色提供。更换角色或绑定时，可用同一份 JSON 重新映射并烘焙。</p>
+<p><strong>跨角色复用。</strong> ARKit 52 JSON 提供动作权重，面部绑定和形变由目标角色提供。更换角色或绑定时，可用同一份 JSON 重新映射并烘焙。下面是 <a href="#%E8%B7%A8%E8%A7%92%E8%89%B2%E9%87%8D%E6%98%A0%E5%B0%84%E6%A1%88%E4%BE%8Btaro--ada">Taro 与 Ada 的同帧对照</a>。</p>
 <h2 id="目标角色接入">目标角色接入</h2>
 <p>将 <a href="https://github.com/Shirakoko/AILipSync/tree/main/Plugins/AILipSyncPlugin">AILipSyncPlugin</a> 复制到目标 UE 5.5 项目的 <code>Plugins/</code>，启用并编译。</p>
 <ul>
@@ -143,6 +154,13 @@ cmake --build ThirdParty/RunnerBuild --config Release
 <li><strong>MetaHuman</strong>：在面部映射资产中指定面部网格，将 <strong>Face Pose Asset</strong> 设为与网格使用同一 Skeleton 的 <code>mh_arkit_mapping_pose</code>，<strong>Channels</strong> 可留空。</li>
 </ul>
 <p>已有 ARKit 52 JSON 时，在内容浏览器中右键单击网格体或映射资产，选择 <strong>AI Lip Sync → Import ARKit 52 Curves…</strong> 直接烘焙。普通话对白的质检流程见<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/README.md">中文口型质检手册</a>。</p>
+<h2 id="跨角色重映射案例taro--ada">跨角色重映射案例：Taro / Ada</h2>
+<p>用 <strong>同一段配音、同一份 60 fps ARKit 52 JSON</strong> 分别为 Taro 和 Ada 烘焙动画。两个 MetaHuman 共享面部 Skeleton 和 <code>mh_arkit_mapping_pose</code>，但使用各自的面部网格和 RigLogic DNA。两份 AnimSequence 各生成 <strong>274 条原生控制曲线</strong>，不用为第二个角色重新推理。这个案例验证的是共享面部绑定的 MetaHuman，不涵盖异构骨架。</p>
+<p>两个角色使用相同的镜头、光照和时间轴，并按静止头部位置对齐。视频共用一条音轨；横图从左到右是下颌开度、圆唇与噘唇、拉伸与抿唇三组对比，每组的左右角色为同一时刻。</p>
+<p><a href="videos/taro-ada-retarget-stable.mp4">打开双角色高清对比 MP4</a></p>
+<p><video controls playsinline preload="none" width="768" height="332" src="videos/taro-ada-retarget-stable.mp4"></video></p>
+<p><a href="images/taro-ada-retarget-wide-stable.png"><img src="images/taro-ada-retarget-wide-stable.png" alt="Taro 和 Ada 的六个同帧口型横向对比" /></a></p>
+<p>音轨：<a href="https://huggingface.co/datasets/google/fleurs/tree/d7c758a6dceecd54a98cac43404d3d576e721f07">Google FLEURS 普通话</a>（Conneau 等，2022，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>），样本 <code>23635824633470203</code>，转码并与双画面合成。Ada 的蓝图与原始 <code>Hair_S_Coil</code> Groom 来自 UE 5.5 MetaHumans 示例工程。<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/README.md#taro--ada-%E8%B7%A8%E8%A7%92%E8%89%B2%E5%AF%B9%E7%85%A7">复现步骤</a>。</p>
 <h2 id="taro-普通话闭唇修正">Taro 普通话闭唇修正</h2>
 <p>闭唇修正是 Taro 的独立 QA 后处理，在 Claire 推理和 UE 曲线映射之后执行。修正版另存为对照资产，保留原动画和默认的 <strong>生成并预览</strong> 流程。</p>
 <h3 id="应用场景与角色适配">应用场景与角色适配</h3>

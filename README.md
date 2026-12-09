@@ -7,10 +7,21 @@
 ## 快速开始
 
 1. **播放预烘焙样例。** 在装有 UE 5.5 的 Windows 上运行 `OpenDemo.cmd`，打开 `L_LipSyncDemo`。自定义 UE 安装路径可通过 `UE55_ROOT` 指定。首次启动若提示编译模块，安装 Visual Studio 2022 的 C++ 游戏开发工具链（可导入 [`.vsconfig`](.vsconfig)）。在内容浏览器的 `AILipSync/Demo/Sample` 中打开 `LS_Starter`，在 Sequencer 中播放。
-2. **生成口型动画。** 完成下方[本地推理配置](#本地推理配置)后，在样例关卡的工具栏中选择 **AI Lip Sync**。角色使用 **面部映射资产** → `DA_MetaHumanFaceMap`，音频资产使用 `SW_Starter`，保留默认参数并选择 **生成并预览**。
-3. **检查音画同步。** 在 [Sequencer](Docs/images/sequencer-tracks.png) 中对照音轨检查开口、闭唇和停顿。每次在 `/Game/AILipSync/Generated` 下创建独立命名的资产。预览序列需要匹配的角色和摄像机；缺少任一项时，仅创建动画资产，需手动保存。
+2. **生成口型动画。** 完成下方[本地推理配置](#本地推理配置)后，在样例关卡的工具栏点击 **AI Lip Sync**，打开 **AI 口型** 面板。
 
-![UE 工具栏中的 AI Lip Sync 入口](Docs/images/toolbar-entry.png)
+   ![UE 工具栏中的 AI Lip Sync 入口](Docs/images/toolbar-entry.png)
+
+   在 **角色** 中选择 **面部映射资产**，从资产下拉列表选择 `DA_MetaHumanFaceMap`。
+
+   ![在角色资产列表中选择 DA_MetaHumanFaceMap](Docs/images/generation-pick-face-map.png)
+
+   展开 **音频资产**，搜索并选择 `SW_Starter`。保留默认参数，点击面板底部的 **生成并预览**。
+
+   ![在音频资产列表中搜索并选择 SW_Starter](Docs/images/generation-pick-audio.png)
+
+3. **检查音画同步。** 在 **Sequencer** 中沿时间轴播放或拖动播放头，对照音轨检查开口、闭唇和停顿。每次在 `/Game/AILipSync/Generated` 下创建独立命名的资产。预览序列需要匹配的角色和摄像机；缺少任一项时，仅创建动画资产，需手动保存。
+
+   ![Sequencer 时间轴中的镜头画面、音频波形和 Face 轨道](Docs/images/sequencer-tracks.png)
 
 ### 本地推理配置
 
@@ -84,7 +95,7 @@ CLI 输出 **60 fps 曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` 定�
 
 插件将映射结果写为浮点关键帧，生成绑定目标面部 `Skeleton` 的 `AnimSequence`。播放时，MetaHuman RigLogic 根据原生控制曲线驱动面部变形。若关卡包含匹配的角色和摄像机，插件同时生成包含动画、原始音轨和镜头的 `Level Sequence`。
 
-**跨角色复用。** ARKit 52 JSON 提供动作权重，面部绑定和形变由目标角色提供。更换角色或绑定时，可用同一份 JSON 重新映射并烘焙。
+**跨角色复用。** ARKit 52 JSON 提供动作权重，面部绑定和形变由目标角色提供。更换角色或绑定时，可用同一份 JSON 重新映射并烘焙。下面是 [Taro 与 Ada 的同帧对照](#跨角色重映射案例taro--ada)。
 
 ## 目标角色接入
 
@@ -96,13 +107,27 @@ CLI 输出 **60 fps 曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` 定�
 
 已有 ARKit 52 JSON 时，在内容浏览器中右键单击网格体或映射资产，选择 **AI Lip Sync → Import ARKit 52 Curves…** 直接烘焙。普通话对白的质检流程见[中文口型质检手册](Tools/LipSyncQA/README.md)。
 
+## 跨角色重映射案例：Taro & Ada
+
+用 **同一段配音、同一份 60 fps ARKit 52 JSON** 分别为 Taro 和 Ada 烘焙动画。两个 MetaHuman 共享面部 Skeleton 和 `mh_arkit_mapping_pose`，但使用各自的面部网格和 RigLogic DNA。两份 AnimSequence 各生成 **274 条原生控制曲线**，不用为第二个角色重新推理。这个案例验证的是共享面部绑定的 MetaHuman，不涵盖异构骨架。
+
+两个角色使用相同的镜头、光照和时间轴，并按静止头部位置对齐。视频共用一条音轨；横图从左到右是下颌开度、圆唇与噘唇、拉伸与抿唇三组对比，每组的左右角色为同一时刻。
+
+[打开双角色高清对比 MP4](Docs/videos/taro-ada-retarget-stable.mp4)
+
+<video controls playsinline preload="none" width="768" src="./Docs/videos/taro-ada-retarget-stable.mp4"></video>
+
+[![Taro 和 Ada 的六个同帧口型横向对比](Docs/images/taro-ada-retarget-wide-stable.png)](Docs/images/taro-ada-retarget-wide-stable.png)
+
+音轨：[Google FLEURS 普通话](https://huggingface.co/datasets/google/fleurs/tree/d7c758a6dceecd54a98cac43404d3d576e721f07)（Conneau 等，2022，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），样本 `23635824633470203`，转码并与双画面合成。Ada 的蓝图与原始 `Hair_S_Coil` Groom 来自 UE 5.5 MetaHumans 示例工程。[复现步骤](Tools/LipSyncQA/README.md#taro--ada-跨角色对照)。
+
 ## Taro 普通话闭唇修正
 
-闭唇修正是 Taro 的独立 QA 后处理，在 Claire 推理和 UE 曲线映射之后执行。修正版另存为对照资产，保留原动画和默认的 **生成并预览** 流程。
+闭唇修正是 Taro 的后处理，在 Claire 推理和 UE 曲线映射之后执行。修正版另存为对照资产，保留原动画和默认的 **生成并预览** 流程。
 
 ### 应用场景与角色适配
 
-在 Taro 的对白特写中，下颌接近闭合时，抬唇和唇缘拉伸仍可能留下可见唇缝，修正需在目标角色的面部绑定上校准。对于声线稳定的角色，可用历史配音和动画师验收过的曲线训练角色专用模型，将局部修正复用于新对白。
+在 Taro 的对白特写中，下颌接近闭合时，抬唇和唇缘拉伸仍可能留下可见唇缝，修正需在目标角色的面部绑定上校准。在游戏开发流程中，对于声线稳定的自机重要角色，可用历史配音和动画师验收过的曲线训练角色专用模型，将局部修正复用于新对白。
 
 ### 1. 数据集构建
 

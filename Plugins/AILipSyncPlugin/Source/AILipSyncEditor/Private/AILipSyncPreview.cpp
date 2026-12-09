@@ -24,6 +24,7 @@
 #include "Misc/ScopeExit.h"
 #include "Misc/SecureHash.h"
 #include "MovieScene.h"
+#include "MovieSceneBinding.h"
 #include "MovieScenePossessable.h"
 #include "MovieSceneSequencePlayer.h"
 #include "ObjectTools.h"
@@ -43,7 +44,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogAILipSyncPreview, Log, All);
 namespace
 {
 const FName FaceComponentName(TEXT("Face"));
-TWeakObjectPtr<USkeletalMeshComponent> ActivePreviewFace;
 
 UWorld* EditorWorld()
 {
@@ -330,7 +330,6 @@ bool OpenPreview(ULevelSequence& Preview, USkeletalMeshComponent& Face)
         EUpdatePositionMethod::Jump));
     ULevelSequenceEditorBlueprintLibrary::SetLockCameraCutToViewport(true);
     EnableEditorFaceAnimation(Face);
-    ActivePreviewFace = &Face;
     ULevelSequenceEditorBlueprintLibrary::Play();
     return true;
 }
@@ -642,30 +641,39 @@ void RefreshPreviewFace()
     {
         return;
     }
-    USkeletalMeshComponent* Face = ActivePreviewFace.Get();
-    if (!Face)
+    const UMovieScene* Scene = Preview->GetMovieScene();
+    if (!Scene)
     {
-        UWorld* World = EditorWorld();
-        for (TActorIterator<AActor> It(World); It && !Face; ++It)
+        return;
+    }
+    bool bRefreshed = false;
+    bool bAllReady = true;
+    for (const FMovieSceneBinding& Binding : Scene->GetBindings())
+    {
+        if (!Scene->FindTrack<UMovieSceneSkeletalAnimationTrack>(Binding.GetObjectGuid()))
         {
-            TInlineComponentArray<USkeletalMeshComponent*> Components(*It);
-            for (USkeletalMeshComponent* Component : Components)
+            continue;
+        }
+        const TArray<UObject*> Objects = ULevelSequenceEditorBlueprintLibrary::GetBoundObjects(
+            UE::MovieScene::FRelativeObjectBindingID(Binding.GetObjectGuid()));
+        bAllReady &= !Objects.IsEmpty();
+        for (UObject* Object : Objects)
+        {
+            auto* Face = Cast<USkeletalMeshComponent>(Object);
+            if (!Face || Face->GetAnimationMode() != EAnimationMode::AnimationCustomMode || !Face->GetAnimInstance())
             {
-                if (Component->GetAnimationMode() == EAnimationMode::AnimationCustomMode && Component->GetAnimInstance())
-                {
-                    Face = Component;
-                    ActivePreviewFace = Face;
-                    break;
-                }
+                bAllReady = false;
+                continue;
             }
+            EnableEditorFaceAnimation(*Face);
+            Face->HandleExistingParallelEvaluationTask(true, true);
+            Face->TickAnimation(0.f, false);
+            Face->RefreshBoneTransforms();
+            bRefreshed = true;
         }
     }
-    if (Face && Face->GetAnimationMode() == EAnimationMode::AnimationCustomMode && Face->GetAnimInstance())
+    if (bRefreshed && bAllReady)
     {
-        EnableEditorFaceAnimation(*Face);
-        Face->HandleExistingParallelEvaluationTask(true, true);
-        Face->TickAnimation(0.f, false);
-        Face->RefreshBoneTransforms();
         LastPreview = Preview;
         LastTime = Position.Frame;
     }

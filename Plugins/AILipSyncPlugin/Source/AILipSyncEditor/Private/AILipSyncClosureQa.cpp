@@ -18,9 +18,9 @@ namespace AILipSync
 {
 namespace
 {
-constexpr const TCHAR* Schema = TEXT("ailipsync.taro_closure.native");
+constexpr const TCHAR* ClosureNativeSchema = TEXT("ailipsync.taro_closure.native");
 constexpr int32 OpposingControlsStart = 5;
-const FName Controls[] = {
+const FName TaroClosureControlNames[] = {
     TEXT("CTRL_expressions_jawOpen"),
     TEXT("CTRL_expressions_mouthLipsTogetherUL"),
     TEXT("CTRL_expressions_mouthLipsTogetherUR"),
@@ -55,7 +55,7 @@ bool Fail(FString& Error, const TCHAR* Reason)
 
 FAnimationCurveIdentifier ControlId(int32 Index)
 {
-    return FAnimationCurveIdentifier(Controls[Index], ERawCurveTrackTypes::RCT_Float);
+    return FAnimationCurveIdentifier(TaroClosureControlNames[Index], ERawCurveTrackTypes::RCT_Float);
 }
 
 FMD5Hash AlignmentReportHash(const FQaBundle& Bundle)
@@ -75,13 +75,13 @@ bool ReadTracks(const UAnimSequence& Sequence, const FQaBundle& Bundle, FTracks&
         return Fail(Error, TEXT("Closure QA needs matching frame timing and an aligned report."));
     }
 
-    Tracks.SetNum(UE_ARRAY_COUNT(Controls));
+    Tracks.SetNum(UE_ARRAY_COUNT(TaroClosureControlNames));
     for (int32 Channel = 0; Channel < Tracks.Num(); ++Channel)
     {
         const FFloatCurve* Curve = Model->FindFloatCurve(ControlId(Channel));
         if (!Curve || Curve->FloatCurve.GetNumKeys() != Count)
         {
-            Error = FString::Printf(TEXT("Missing or incomplete Taro control: %s"), *Controls[Channel].ToString());
+            Error = FString::Printf(TEXT("Missing or incomplete Taro control: %s"), *TaroClosureControlNames[Channel].ToString());
             return false;
         }
         Tracks[Channel] = Curve->FloatCurve.GetConstRefOfKeys();
@@ -92,7 +92,7 @@ bool ReadTracks(const UAnimSequence& Sequence, const FQaBundle& Bundle, FTracks&
                 !FMath::IsFinite(Key.Value))
             {
                 Error = FString::Printf(TEXT("Invalid %s key %d: time %.9g, value %.9g."),
-                    *Controls[Channel].ToString(), Frame, Key.Time, Key.Value);
+                    *TaroClosureControlNames[Channel].ToString(), Frame, Key.Time, Key.Value);
                 return false;
             }
         }
@@ -121,7 +121,7 @@ bool ReadSnapshot(const FString& Path, const FQaBundle& Bundle, const UPoseAsset
     const FMD5Hash ReportHash = AlignmentReportHash(Bundle);
     double Fps;
     const int32 Count = InOut.Num();
-    if (!Matches(TEXT("schema"), Schema))
+    if (!Matches(TEXT("schema"), ClosureNativeSchema))
     {
         return Fail(Error, TEXT("Expected a Taro native closure snapshot. Re-export the clip in UE."));
     }
@@ -149,7 +149,7 @@ bool ReadSnapshot(const FString& Path, const FQaBundle& Bundle, const UPoseAsset
     for (int32 Channel = 0; Channel < Count; ++Channel)
     {
         FString Name;
-        if (!(*Names)[Channel]->TryGetString(Name) || Name != Controls[Channel].ToString())
+        if (!(*Names)[Channel]->TryGetString(Name) || Name != TaroClosureControlNames[Channel].ToString())
         {
             return Fail(Error, TEXT("Unexpected native closure channel order."));
         }
@@ -197,7 +197,7 @@ bool ReadSnapshot(const FString& Path, const FQaBundle& Bundle, const UPoseAsset
 
 bool IsClosureControl(FName Name)
 {
-    return Algo::Find(Controls, Name) != nullptr;
+    return Algo::Find(TaroClosureControlNames, Name) != nullptr;
 }
 
 bool ExportClosureSnapshot(const UAnimSequence& Sequence, const UPoseAsset& Pose, const FQaBundle& Bundle,
@@ -216,7 +216,7 @@ bool ExportClosureSnapshot(const UAnimSequence& Sequence, const UPoseAsset& Pose
         return Fail(Error, TEXT("Could not identify the mesh or fingerprint the alignment report."));
     }
     auto Root = MakeShared<FJsonObject>();
-    Root->SetStringField(TEXT("schema"), Schema);
+    Root->SetStringField(TEXT("schema"), ClosureNativeSchema);
     Root->SetStringField(TEXT("variant"), TEXT("original"));
     Root->SetStringField(TEXT("sample_id"), Bundle.SampleId);
     Root->SetStringField(TEXT("audio_md5"), Bundle.AudioMD5);
@@ -226,7 +226,7 @@ bool ExportClosureSnapshot(const UAnimSequence& Sequence, const UPoseAsset& Pose
     Root->SetStringField(TEXT("mesh"), Mesh->GetPathName());
     Root->SetNumberField(TEXT("fps"), Bundle.Clip.Fps);
     TArray<TSharedPtr<FJsonValue>> Names, Rows;
-    for (FName Name : Controls)
+    for (FName Name : TaroClosureControlNames)
     {
         Names.Add(MakeShared<FJsonValueString>(Name.ToString()));
     }

@@ -58,3 +58,22 @@ Claire v2.3.1 还是原有的音频到表情模型。这里新增的是台词与
 Python 快速回归：`python -m unittest discover -s Tools/LipSyncQA -v`。UE 核心回归：`Automation RunTests AILipSync.Core`。另可使用 `-AILipSyncTestQa=<一份报告路径>` 验证实际资产、音轨和标记。
 
 无模型验收：`python Tools/LipSyncQA/lipsync_qa.py fixture --work Saved/AILipSync/QA/Smoke` 可生成一对静音手工夹具，分别是疑点和人为修改后的曲线。它们验证标记、导入和前后对照流程，不代表中文语音或模型质量。
+
+## Taro / Ada 跨角色对照
+
+从一个真实的 QA 样本目录复制 `input.wav`、`curves.json` 和 `review.qa.json` 到新的工作目录，使用同一份 60 fps 曲线烘焙两个角色。仓库内的 Ada 面部、身体和共享衬衫网格可用于基础对照。若要复现文档视频中的造型，可在隔离的 AILipSync 工程副本中，从 UE 5.5 MetaHumans 示例工程迁移 `BP_Ada` 及缺失依赖，保留已有资产。取帧进程关闭发丝物理，并仅关闭 Taro 头发的不稳定投影；仍渲染原始发丝。角色就位后重新初始化 Groom 并预渲染，不保存对原关卡或角色的修改。
+
+在已编译插件的 UE 5.5 工程根目录执行。若编译的是 DebugGame，使用对应的 `UnrealEditor-Win64-DebugGame-Cmd.exe`。执行前关闭同一工程的其他编辑器实例。
+
+```powershell
+$editor = 'C:/Program Files/Epic Games/UE_5.5/Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
+$proj = (Resolve-Path 'AILipSync.uproject').Path
+$work = (Resolve-Path 'Saved/AILipSync/CrossCharacter/my-run').Path
+$capture = (Resolve-Path 'Tools/LipSyncQA/ue_capture_cross_character.py').Path
+& $editor $proj -NullRHI -Unattended -NoP4 '-ExecCmds=Automation RunTests AILipSync.Integration.CrossCharacter' '-TestExit=Automation Test Queue Empty' "-AILipSyncCrossCharacterWork=$work"
+$env:AILIPSYNC_CROSS_CHARACTER_WORK = $work
+& $editor $proj /Game/AILipSync/Demo/L_LipSyncDemo -RenderOffscreen -EnablePlugins=SequencerScripting -Unattended -NoP4 "-ExecutePythonScript=$capture"
+uv run --with pillow --with imageio-ffmpeg python Tools/LipSyncQA/cross_character_media.py --work $work --image "$work/comparison-01.png" --extra-still "$work/comparison-02.png" --extra-still "$work/comparison-03.png" --wide-still "$work/comparison-wide.png" --video "$work/comparison.mp4"
+```
+
+自动化测试检查两份动画的目标网格、时长及 RigLogic 曲线，并将资产保存到 `/Game/AILipSync/Generated/CrossCharacter`。取帧脚本用同一机位和时间轴捕获，额外检查两个角色评估后的下颌骨都发生运动；合成脚本校验音频与曲线的指纹。运行产物不纳入 Git。

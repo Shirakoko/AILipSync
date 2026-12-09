@@ -57,7 +57,7 @@ PAGE = """<!doctype html>
     img { max-width: 100%; height: auto; }
     video {
       display: block; width: 100%; max-width: 768px; height: auto;
-      aspect-ratio: 768 / 332; background: #101827; border-radius: 6px; margin-bottom: 24px;
+      aspect-ratio: auto 768 / 332; background: #101827; border-radius: 6px; margin-bottom: 24px;
     }
     code, pre { font-family: ui-monospace, Consolas, monospace; }
     code { font-size: .9em; background: var(--quiet); border-radius: 4px; padding: .12em .28em; }
