@@ -48,7 +48,7 @@
 <body>
 <main>
 <h1 id="ai-lip-sync--unreal-engine-55">AI Lip Sync · Unreal Engine 5.5</h1>
-<p><strong><a href="https://shirakoko.github.io/AILipSync/">网页版：观看五组 Taro 闭唇对照视频</a></strong> · 每段独立播放，仅保留 0.5 倍速。</p>
+<p><strong><a href="https://shirakoko.github.io/AILipSync/">网页版README</a></strong></p>
 <p>将录制的配音烘焙为 UE 角色面部动画，适用于剧情对白、NPC 语音和过场动画。推理仅在编辑器中本地执行；游戏直接播放烘焙后的动画资产，无需加载模型。</p>
 <h2 id="快速开始">快速开始</h2>
 <ol>
@@ -73,8 +73,8 @@ cmake --build ThirdParty/RunnerBuild --config Release
 </li>
 </ol>
 <h2 id="口型推理与动画烘焙">口型推理与动画烘焙</h2>
-<p>Claire 根据配音预测参考人脸的几何变形，并由求解器将变形转换为下颌张开、闭唇等动作的权重。Claire 推理不使用台词文本、UE 目标角色或摄像机。</p>
-<p><img src="images/workflow.svg" alt="总览：配音、模型配置和可选表演参数进入本地 Audio2Face，输出逐帧 ARKit 52 JSON；UE 再按目标角色映射并烘焙动画" /></p>
+<p>Claire 根据配音预测 NVIDIA 参考网格的面部形变。SDK 求解逐帧 BlendShape 权重，CLI 将其映射并序列化为 ARKit 52 JSON，UE 再按目标角色的面部绑定烘焙动画。推理不依赖台词文本、目标角色或摄像机。</p>
+<p><img src="images/workflow.svg" alt="口型生成流程：PCA 系数预测、参考网格重建、BlendShape 权重求解、ARKit 52 通道映射与 UE 动画烘焙。" /></p>
 <h3 id="输入">输入</h3>
 <ul>
 <li><strong>配音</strong>：本地 WAV 必须为 <strong>16 kHz、单声道、16 位 PCM</strong>。使用 UE 的单声道或立体声 <strong>Sound Wave</strong> 时，插件生成符合规格的临时 WAV，不修改原资产。</li>
@@ -83,22 +83,24 @@ cmake --build ThirdParty/RunnerBuild --config Release
 </ul>
 <h3 id="推理流程">推理流程</h3>
 <h4 id="1-逐帧提取音频上下文">1. 逐帧提取音频上下文</h4>
-<p>程序将 PCM 样本转换为浮点波形。对每个动画时刻 <code>t</code>，Claire 读取以该时刻为中心的 <strong>8,320 个采样点（0.52 秒）</strong>。相邻输出帧相隔约 16.7 毫秒，因此音频窗口大幅重叠。0.52 秒表示单帧推理的音频上下文长度，60 fps 表示动画输出帧率。</p>
+<p>程序将 PCM 样本转换为浮点波形。对每个输出帧，Claire 读取以该帧时刻为中心的 <strong>8,320 个采样点（0.52 秒）</strong>。输出帧率为 60 fps，帧间隔约为 16.7 毫秒，因此相邻音频窗口高度重叠。</p>
 <p><img src="images/claire-audio-window.svg" alt="相邻两帧各读取 0.52 秒的声音，窗口中心相隔约 16.7 毫秒" /></p>
-<h4 id="2-预测并重建参考人脸">2. 预测并重建参考人脸</h4>
-<p>Claire 采用基于 Wav2Vec 2.0（CNN / Transformer）的回归模型，从波形提取声学特征，并结合预设情绪预测窗口中心时刻的参考人脸形状。该过程不需要转录文本。皮肤和舌头的变形以 <strong>PCA 系数</strong> 表示。</p>
+<h4 id="2-pca-系数预测与参考网格重建">2. PCA 系数预测与参考网格重建</h4>
+<p>Claire 采用基于 Wav2Vec 2.0（CNN / Transformer）的回归模型，从波形提取声学特征，结合输入情绪预测当前帧皮肤与舌头形变的 <strong>PCA 系数</strong>。</p>
 <blockquote>
-<p>**PCA（主成分分析）**用一组基础变形表示复杂的面部变化。每个系数表示对应变形的方向和幅度，不直接对应开口、闭唇等动作。</p>
+<p>**PCA（主成分分析）**以一组变形基表示面部形变。PCA 系数用于加权组合这些变形基，不直接对应开口、闭唇等具名动作。</p>
 </blockquote>
-<p>SDK 根据 <code>model_data.npz</code> 中的基础变形与预测系数，重建参考人脸顶点相对中性形状的位移，并应用皮肤动作的幅度和平滑参数。此阶段不涉及 UE 目标角色。</p>
-<p><img src="images/claire-face-reconstruction.svg" alt="Claire 由音频和情绪预测 PCA 系数；SDK 用系数叠加基础变形，把中性参考脸还原成当前帧的形状" /></p>
-<h4 id="3-求解-blendshape-权重">3. 求解 BlendShape 权重</h4>
-<p><strong>BlendShape</strong> 定义一组预设动作对应的网格顶点位移。求解器为下颌张开、闭唇等动作分配权重，使加权组合尽可能接近重建的参考人脸。同一帧可以同时应用多个动作通道。</p>
-<p><img src="images/blendshape-fitting.svg" alt="BlendShape Solver 将多项预设动作加权叠加，与预测脸型比较，得出该帧的动作权重；图中数字为示意" /></p>
-<p>本项目按动作名将权重映射至 ARKit 52 通道，并限制在 0–1。缺失的可选通道以 0 填充；若缺少 <code>jawOpen</code>、<code>mouthClose</code>、<code>mouthFunnel</code> 或 <code>mouthPucker</code>，则中止生成并报告错误。</p>
+<p>SDK 根据 <code>model_data.npz</code> 中的变形基和预测系数重建参考网格相对中性形状的顶点位移，并应用皮肤形变的幅度和平滑参数。</p>
+<p><img src="images/claire-face-reconstruction.svg" alt="Claire 根据音频和情绪预测 PCA 系数；SDK 对变形基加权求和，重建当前帧的参考网格。" /></p>
+<h4 id="3-blendshape-权重求解">3. BlendShape 权重求解</h4>
+<p>**BlendShape（混合形状）**记录同一网格从中性形状到预设形状的逐顶点位移，不改变网格拓扑。UE 将这类形变数据存储为 <strong>Morph Target</strong>。例如 <code>jawOpen = 0.5</code> 表示应用该形状 50% 的顶点位移，不表示下颌旋转角度。</p>
+<p>同一帧可叠加多个形状：<code>顶点位置 = 中性位置 + Σ(权重 × 对应顶点位移)</code>。</p>
+<p>SDK 以重建的参考网格顶点位移为拟合目标，对同一网格上的预设 BlendShape 进行加权组合，求得各动作的逐帧权重。该求解不使用目标角色的几何数据。</p>
+<p><img src="images/blendshape-fitting.svg" alt="上排展示 jawOpen 在不同权重下的顶点位移；下排展示 SDK 在参考网格上拟合多个 BlendShape 的权重。" /></p>
 <p>原理参考：<a href="https://github.com/NVIDIA/Audio2Face-3D-SDK/blob/1ca0f02535ed774f5dbcd724a31cd486368dc783/docs/README.md#regression-based-animation">NVIDIA SDK：回归模型</a> · <a href="https://github.com/NVIDIA/Audio2Face-3D-SDK/blob/1ca0f02535ed774f5dbcd724a31cd486368dc783/docs/README.md#blendshape-executors">NVIDIA SDK：BlendShape 求解器</a>。</p>
-<h3 id="推理输出与-ue-资产">推理输出与 UE 资产</h3>
-<p>推理程序输出 <strong>60 fps 的曲线 JSON</strong>（<code>ailipsync.arkit52.v1</code>）。<code>channels</code> 列出动作通道，<code>frames</code> 每行按通道顺序记录 52 个动作强度权重。第 <code>i</code> 帧从 0 编号，对应 <code>i / 60</code> 秒。下表为四秒样例的三个通道，数值保留两位小数。</p>
+<h3 id="arkit-52-通道映射与序列化">ARKit 52 通道映射与序列化</h3>
+<p><a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/Audio2FaceCli/main.cpp#L310">CLI</a> 按动作名将 SDK 输出映射到 ARKit 52 通道，并将权重限制在 <code>[0, 1]</code>。缺失的可选通道以 0 填充；若缺少 <code>jawOpen</code>、<code>mouthClose</code>、<code>mouthFunnel</code> 或 <code>mouthPucker</code>，则中止生成并报告错误。</p>
+<p>CLI 输出 <strong>60 fps 的曲线 JSON</strong>（<code>ailipsync.arkit52.v1</code>）。<code>channels</code> 定义 52 个通道的顺序，<code>frames</code> 按该顺序记录每帧权重。第 <code>i</code> 帧对应 <code>i / 60</code> 秒（<code>i</code> 从 0 开始）。JSON 不包含参考网格、Morph Target 几何数据或骨骼变换。下表列出四秒样例中的三个通道。</p>
 <table>
 <thead>
 <tr>
@@ -129,7 +131,10 @@ cmake --build ThirdParty/RunnerBuild --config Release
 </tr>
 </tbody>
 </table>
-<p>JSON 是中间格式。插件将权重映射到目标角色的 Morph Target 或 MetaHuman 面部控制曲线，并烘焙为 <code>AnimSequence</code>。当关卡包含匹配的角色和摄像机时，插件同时生成含面部动画、原始音轨和镜头的 <code>Level Sequence</code>。</p>
+<h3 id="角色曲线映射与动画烘焙">角色曲线映射与动画烘焙</h3>
+<p><a href="https://github.com/Shirakoko/AILipSync/blob/main/Plugins/AILipSyncPlugin/Source/AILipSyncEditor/Private/AILipSyncBake.cpp#L230">UE 插件</a> 将 ARKit 权重逐帧映射为目标曲线。直接映射模式支持同名 Morph Target 或显式配置的目标曲线。Taro 使用 <code>DA_MetaHumanFaceMap</code> 指定面部网格与 <code>mh_arkit_mapping_pose</code>，由 Pose Asset 将 ARKit 权重转换为 MetaHuman 原生 <code>CTRL_expressions_*</code> 控制值。一个 ARKit 通道可驱动多条控制曲线。</p>
+<p>插件将映射结果写为浮点关键帧，生成绑定目标面部 <code>Skeleton</code> 的 <code>AnimSequence</code>。播放时，MetaHuman RigLogic 根据原生控制曲线驱动面部变形。若关卡包含匹配的角色和摄像机，插件同时生成包含动画、原始音轨和镜头的 <code>Level Sequence</code>。</p>
+<p><strong>跨角色复用。</strong> ARKit 权重表示面部动作及其强度，不依赖网格拓扑。已具备对应面部绑定的角色可复用同一份 JSON；更换绑定时需重新映射和烘焙，无需重新推理。JSON 不包含生成缺失形变所需的几何数据。</p>
 <h2 id="目标角色接入">目标角色接入</h2>
 <p>将 <a href="https://github.com/Shirakoko/AILipSync/tree/main/Plugins/AILipSyncPlugin">AILipSyncPlugin</a> 复制到目标 UE 5.5 项目的 <code>Plugins/</code>，启用并编译。</p>
 <ul>
@@ -152,13 +157,13 @@ cmake --build ThirdParty/RunnerBuild --config Release
 <p>闭唇修正采用<strong>监督学习：独立训练多输出岭回归</strong>，未执行监督微调（SFT）。预训练的 <strong>NVIDIA Audio2Face-3D Claire v2.3.1</strong> 仅负责生成原始口型，MFA 负责音素对齐，两者的参数均保持固定。修正模型的系数直接从训练样本求解，无需加载预训练修正权重。</p>
 <p>对闭唇窗口及过渡范围内的每帧构造 29 维输入特征，以 23 条原生曲线的改变量作为标签。对低频音素加权，用 NumPy 求解带 L2 正则的最小二乘问题，得到 <code>29 × 23</code> 的系数矩阵。应用时用同一特征计算改变量，经约束后叠加至原始曲线。</p>
 <p><img src="images/closure-training-workflow.svg" alt="闭唇修正训练：将原生曲线和对齐信息构成输入特征，拟合人工修正相对原版的改变量，导出岭回归系数矩阵。" /></p>
-<h4 id="为什么用岭回归">为什么用岭回归</h4>
+<h4 id="岭回归选型依据">岭回归选型依据</h4>
 <ul>
-<li><strong>要预测的是局部改变量，不是整句口型。</strong> MFA 已定位 <code>b/p/m</code> 的起音，Claire 和 Taro 绑定已给出动作基线。脚本目标主要是按比例衰减现有控制值，或把唇部靠拢值推向阈值；输入里已有当前控制值和窗口信息，适合先用低复杂度的线性模型拟合。</li>
-<li><strong>录音少，特征又相关。</strong> 训练只有 34 条录音；同一条里的相邻帧并不是独立样本。下颌、抬唇和唇缘曲线也可能一起变化，普通最小二乘容易在相关特征上给出大而互相抵消的系数。<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/closure_pilot.py#L575">实现</a> 对系数加 L2 惩罚（<code>λ = 0.001</code>），让求解更稳定，同时保留这些协同动作的信息。</li>
-<li><strong>便于复现和复核。</strong> 系数直接求解并以 JSON 保存，应用时只需在 CPU 做矩阵乘法。过渡、改动方向和幅度限制来自窗口与后处理约束，不是岭回归自动学到的；窗口外不写入改动。</li>
+<li><strong>局部残差预测。</strong> MFA 定位 <code>b/p/m</code> 起音，Claire 与目标绑定提供动作基线。修正目标主要由控制值衰减和唇部靠拢阈值构成，适合以当前控制值及窗口信息拟合线性模型。</li>
+<li><strong>样本有限与特征相关性。</strong> 训练集有 34 条录音，相邻帧并非独立样本，下颌、抬唇和唇缘曲线也可能相关。<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/closure_pilot.py#L575">实现</a> 采用 L2 正则化（<code>λ = 0.001</code>）抑制过大的回归系数，提高求解稳定性。</li>
+<li><strong>推理可复现。</strong> 系数以 JSON 保存，预测仅需 CPU 矩阵运算。修正范围、方向和幅度由窗口与后处理规则约束，不由回归模型学习。</li>
 </ul>
-<p>本次对照验证的是模型能否复现脚本目标。未与无正则回归或神经网络做同条件比较，也未证明模型优于直接运行规则或能替代动画师验收。</p>
+<p>本实验仅评估模型对脚本目标的拟合程度，未与无正则回归或神经网络进行同条件对照，亦不验证模型能否优于直接应用规则或替代动画师验收。</p>
 <h3 id="同帧对照与留出评估">同帧对照与留出评估</h3>
 <p>下图从左到右为五条未参与训练的样本：「把」「巴」「派」「片」「美」，覆盖 <code>b/p/m</code>。上半部分为闭唇帧，下半部分为修正窗口外的开口对照帧。每个时间点按 Claire 原版、人工修正、模型修正从上到下排列，使用同一音轨和镜头。</p>
 <p><img src="images/taro-closure-comparison.png" alt="五列双唇音的 UE 同帧对照：上半部分为闭唇帧，下半部分为窗外对照帧。" /></p>

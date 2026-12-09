@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 344" role="img" aria-labelledby="title desc">
   <title id="title">从波形到参考脸的顶点位移</title>
-  <desc id="desc">Claire 读取 0.52 秒声音和指定情绪，预测皮肤与舌头的 PCA 系数。这些系数有正有负，表示基础变形的用量，不是命名动作的权重。SDK 用模型文件里的基础变形重建参考脸。图中的脸和数值仅为示意。</desc>
+  <desc id="desc">Claire 根据 0.52 秒音频窗口和情绪输入预测皮肤与舌头的 PCA 系数。SDK 对变形基加权求和，重建参考网格的顶点位移。PCA 系数不同于后续解算的 BlendShape 权重。网格和数值仅为示意。</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
       <path d="M1 1l5 3-5 3" fill="none" stroke="#b3c6e3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -20,7 +20,7 @@
     <g fill="#f1f5ff" font-size="19" font-weight="700">
       <text x="46" y="101">01 · 输入模型</text>
       <text x="340" y="101">02 · 预测 PCA 系数</text>
-      <text x="673" y="101">03 · SDK 还原参考脸</text>
+      <text x="673" y="101">03 · SDK 重建参考网格</text>
     </g>
 
     <rect x="46" y="118" width="214" height="52" rx="7" fill="#152237"/>
@@ -29,7 +29,7 @@
       fill="none" stroke="#9ebef3" stroke-width="1.7" stroke-linejoin="round"/>
     <text x="46" y="194" fill="#c4d3ea" font-size="15">0.52 秒音频 + 指定情绪</text>
     <text x="46" y="237" fill="#f1f5ff" font-size="19" font-weight="700">Claire</text>
-    <text x="46" y="263" fill="#a9bcdb" font-size="15">Wav2Vec 2.0 · 提取声音特征</text>
+    <text x="46" y="263" fill="#a9bcdb" font-size="15">Wav2Vec 2.0 · 提取声学特征</text>
 
     <path d="M460 119v105" stroke="#8098bd" stroke-dasharray="3 4"/>
     <text x="460" y="238" text-anchor="middle" fill="#a9bcdb" font-size="13">0</text>
@@ -51,7 +51,7 @@
       <text x="590" y="174" text-anchor="end">−0.30</text>
       <text x="590" y="206" text-anchor="end">+0.20</text>
     </g>
-    <text x="340" y="267" fill="#a9bcdb" font-size="15">PCA 系数不同于面部动作权重。</text>
+    <text x="340" y="267" fill="#a9bcdb" font-size="15">PCA 系数 ≠ BlendShape 权重</text>
 
     <g transform="translate(692 119)">
       <path d="M47 3C22 3 9 18 9 43c0 20 8 34 19 46 6 7 12 10 19 10s13-3 19-10c11-12 19-26 19-46C85 18 72 3 47 3Z"
@@ -70,9 +70,9 @@
       <g fill="#a3ecd9"><circle cx="16" cy="66" r="2"/><circle cx="78" cy="66" r="2"/><circle cx="34" cy="72" r="2"/><circle cx="60" cy="72" r="2"/><circle cx="47" cy="86" r="2"/></g>
     </g>
     <g fill="#c4d3ea" font-size="15" text-anchor="middle">
-      <text x="739" y="249">中性参考脸</text>
-      <text x="927" y="249">当前帧脸型</text>
-      <text x="833" y="159">叠加变形</text>
+      <text x="739" y="249">中性参考网格</text>
+      <text x="927" y="249">当前帧网格</text>
+      <text x="833" y="159">叠加位移</text>
     </g>
     <g fill="none" stroke="#b3c6e3" stroke-width="1.7" marker-end="url(#arrow)">
       <path d="M283 182h32"/>
@@ -80,6 +80,6 @@
       <path d="M801 177h65"/>
     </g>
     <path d="M28 309h984" stroke="#344158"/>
-    <text x="28" y="331" fill="#a9bcdb" font-size="15">SDK 用 model_data.npz 中的基础变形重建顶点位移，而不是直接修改 UE 角色。</text>
+    <text x="28" y="331" fill="#a9bcdb" font-size="15">SDK 对 model_data.npz 中的变形基加权求和，得到参考网格的顶点位移。</text>
   </g>
 </svg>

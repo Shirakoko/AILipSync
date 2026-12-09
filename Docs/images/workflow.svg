@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 478" role="img" aria-labelledby="title desc">
-  <title id="title">从配音到 UE 动画资产：每一步传什么？</title>
-  <desc id="desc">Claire 从配音预测 PCA 系数。SDK 重建 NVIDIA 参考脸的顶点位移，再求解带名称的 BlendShape 动作权重。CLI 按动作名称对齐并生成 60 fps 的 ARKit 52 JSON，文件不含网格或骨骼。UE 读取 JSON，用目标网格的 Morph Target 或 MetaHuman Pose Asset 转为角色曲线，写成绑定目标 Skeleton 的 AnimSequence。</desc>
+  <title id="title">音频驱动的口型推理与动画烘焙</title>
+  <desc id="desc">Claire 根据配音预测 PCA 系数。SDK 重建 NVIDIA 参考网格的顶点位移，拟合预设 BlendShape 的逐帧权重。CLI 按动作名称映射至 ARKit 52 通道并生成 60 fps 的 JSON。UE 将权重映射至目标 Morph Target 曲线或 MetaHuman 原生控制曲线，烘焙为 AnimSequence。</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1l7 4-7 4" fill="none" stroke="#b3c6e3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -16,46 +16,46 @@
   </defs>
   <rect width="1040" height="478" rx="18" fill="#101827"/>
   <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
-    <text x="28" y="39" class="heading">从配音到 UE 动画资产：每一步传什么？</text>
+    <text x="28" y="39" class="heading">音频驱动的口型推理与动画烘焙</text>
     <path d="M28 54h984" stroke="#344158"/>
 
     <rect x="28" y="70" width="984" height="130" rx="12" fill="#152237" stroke="#607da7"/>
     <text x="44" y="98" class="lane">NVIDIA Audio2Face · 本机推理与求解</text>
-    <text x="996" y="98" class="detail" text-anchor="end">这一步还不知道目标角色是谁</text>
+    <text x="996" y="98" class="detail" text-anchor="end">不依赖目标角色绑定</text>
     <rect class="node" x="44" y="112" width="288" height="70" rx="8"/>
     <rect class="node" x="376" y="112" width="288" height="70" rx="8"/>
     <rect class="node" x="708" y="112" width="288" height="70" rx="8"/>
-    <text x="60" y="140" class="name">Claire · 从配音预测</text>
-    <text x="60" y="166" class="detail">输出：每帧 PCA 系数</text>
-    <text x="392" y="140" class="name">SDK · 重建参考脸</text>
-    <text x="392" y="166" class="detail">输出：参考脸的顶点位移</text>
-    <text x="724" y="140" class="name">SDK · 拟合预设动作</text>
-    <text x="724" y="166" class="detail">输出：BlendShape 动作权重</text>
+    <text x="60" y="140" class="name">Claire · 音频回归推理</text>
+    <text x="60" y="166" class="detail">输出：逐帧 PCA 系数</text>
+    <text x="392" y="140" class="name">SDK · 参考网格重建</text>
+    <text x="392" y="166" class="detail">输出：参考网格顶点位移</text>
+    <text x="724" y="140" class="name">SDK · BlendShape 权重求解</text>
+    <text x="724" y="166" class="detail">输出：逐帧动作权重</text>
     <path class="arrow" d="M340 147h28"/>
     <path class="arrow" d="M672 147h28"/>
 
     <rect x="28" y="225" width="984" height="67" rx="10" fill="#143132" stroke="#4e9c8e"/>
-    <text x="44" y="251" class="name" style="fill:#c7f4e8">转换 ① · ARKit 52 JSON</text>
-    <text x="44" y="276" class="detail" style="fill:#b5e6d9">CLI 按动作名对齐通道，再写入项目的 JSON 格式</text>
+    <text x="44" y="251" class="name" style="fill:#c7f4e8">CLI · ARKit 52 JSON</text>
+    <text x="44" y="276" class="detail" style="fill:#b5e6d9">按动作名称映射通道并序列化</text>
     <text x="996" y="251" class="name" style="fill:#c7f4e8" text-anchor="end">60 fps · 每帧 52 个权重</text>
-    <text x="996" y="276" class="detail" style="fill:#b5e6d9" text-anchor="end">只传动作名和强度，不传网格或骨骼</text>
+    <text x="996" y="276" class="detail" style="fill:#b5e6d9" text-anchor="end">不含网格数据或骨骼变换</text>
     <path class="arrow" d="M852 186v33"/>
 
     <rect x="28" y="317" width="984" height="130" rx="12" fill="#1c2337" stroke="#74678f"/>
-    <text x="44" y="345" class="lane" style="fill:#c8b5ee">Unreal Engine · 转换 ②</text>
+    <text x="44" y="345" class="lane" style="fill:#c8b5ee">Unreal Engine · 角色映射与动画烘焙</text>
     <rect class="node" x="44" y="359" width="288" height="70" rx="8"/>
     <rect x="376" y="359" width="288" height="70" rx="8" fill="#302b47"/>
     <rect x="708" y="359" width="288" height="70" rx="8" fill="#302b47"/>
     <text x="60" y="387" class="name">目标角色资产</text>
-    <text x="60" y="413" class="detail">提供：面部网格与已有绑定</text>
-    <text x="392" y="387" class="name">把权重映射成角色曲线</text>
-    <text x="392" y="413" class="detail">Morph Target 或 MetaHuman Pose</text>
+    <text x="60" y="413" class="detail">面部网格及绑定配置</text>
+    <text x="392" y="387" class="name">权重映射至目标曲线</text>
+    <text x="392" y="413" class="detail">直接映射或 MetaHuman Pose</text>
     <text x="724" y="387" class="name">烘焙为 AnimSequence</text>
-    <text x="724" y="413" class="detail">写入关键帧，绑定目标 Skeleton</text>
+    <text x="724" y="413" class="detail">浮点关键帧 · 目标 Skeleton</text>
     <path class="arrow" d="M520 298v54"/>
     <path class="arrow" d="M340 394h28"/>
     <path class="arrow" d="M672 394h28"/>
 
-    <text x="28" y="468" class="detail">可复用的是动作权重；实际的脸部变形来自目标角色。</text>
+    <text x="28" y="468" class="detail">ARKit 权重可跨角色复用；面部形变由目标角色绑定决定。</text>
   </g>
 </svg>

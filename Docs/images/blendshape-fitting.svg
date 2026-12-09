@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 451" role="img" aria-labelledby="title desc">
-  <title id="title">BlendShape：形状存位移，权重定幅度</title>
-  <desc id="desc">上排画出同一个下颌张开形状：权重为 0 时保持中性，0.5 时下唇和下巴顶点移动一半，1 时到达预设形状。各帧的顶点和连接关系不变。下排说明求解器使用重建得到的参考脸和预设形状，通过比较合成脸与参考脸来反求一帧中的多个动作权重。图中数值为示意。</desc>
+  <title id="title">BlendShape 变形与权重求解</title>
+  <desc id="desc">上排比较下颌张开在权重 0、0.5 和 1 时的顶点位置，网格拓扑保持不变。下排展示 SDK 如何用预设 BlendShape 的加权位移拟合当前帧重建的参考网格，求得逐帧动作权重。数值仅为示意。</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M1 1l7 4-7 4" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -26,12 +26,12 @@
   </defs>
   <rect width="1040" height="451" rx="18" fill="#101827"/>
   <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
-    <text x="28" y="39" class="heading">BlendShape：形状存位移，权重定幅度</text>
+    <text x="28" y="39" class="heading">BlendShape 变形与权重求解</text>
     <path d="M28 54h984" stroke="#344158"/>
 
     <rect x="28" y="70" width="984" height="180" rx="12" fill="#152237" stroke="#506586"/>
-    <text x="44" y="99" class="lane">同一个动作 · jawOpen</text>
-    <text x="996" y="99" class="detail" text-anchor="end">同一组顶点和连线；虚线是中性位置</text>
+    <text x="44" y="99" class="lane">下颌张开 · jawOpen</text>
+    <text x="996" y="99" class="detail" text-anchor="end">网格拓扑不变；虚线表示中性位置</text>
     <g transform="translate(172 136)">
       <use href="#upper"/>
       <use href="#neutral-lower" class="moved"/>
@@ -53,7 +53,7 @@
     <path class="arrow" d="M293 150h106"/>
     <path class="arrow" d="M641 150h106"/>
     <g text-anchor="middle">
-      <text x="172" y="211" class="name">0 · 中性脸</text>
+      <text x="172" y="211" class="name">0 · 中性形状</text>
       <text x="172" y="234" class="detail">不应用位移</text>
       <text x="520" y="211" class="name">0.5 · 半幅</text>
       <text x="520" y="234" class="detail">应用一半位移</text>
@@ -61,20 +61,20 @@
       <text x="868" y="234" class="detail">应用全部位移</text>
     </g>
 
-    <text x="28" y="280" class="lane">SDK 求解时反过来：已知这一帧的脸型，求各动作权重</text>
+    <text x="28" y="280" class="lane">SDK · 根据参考网格位移拟合动作权重</text>
     <text x="1012" y="280" class="detail" text-anchor="end">数值仅为示意</text>
     <g fill="#1b2940" stroke="#506586">
       <rect x="28" y="295" width="296" height="105" rx="9"/>
       <rect x="372" y="295" width="296" height="105" rx="9"/>
     </g>
     <rect x="716" y="295" width="296" height="105" rx="9" fill="#163536" stroke="#4e9c8e"/>
-    <text x="44" y="323" class="name">已知两样东西</text>
-    <text x="44" y="351" class="detail">这一帧重建出的参考脸</text>
-    <text x="44" y="377" class="detail">同一参考网格上的预设动作</text>
-    <text x="388" y="323" class="name">加权合成并比较</text>
-    <text x="388" y="351" class="detail">中性脸 + 各动作位移 × 权重</text>
-    <text x="388" y="377" class="detail">调整权重，使合成脸接近参考脸</text>
-    <text x="732" y="323" class="name" style="fill:#c7f4e8">得到这一帧的动作权重</text>
+    <text x="44" y="323" class="name">求解输入</text>
+    <text x="44" y="351" class="detail">当前帧重建的参考网格</text>
+    <text x="44" y="377" class="detail">参考网格的预设 BlendShape</text>
+    <text x="388" y="323" class="name">顶点位移拟合</text>
+    <text x="388" y="351" class="detail">中性位置 + Σ(权重 × 位移)</text>
+    <text x="388" y="377" class="detail">调整权重以降低顶点拟合误差</text>
+    <text x="732" y="323" class="name" style="fill:#c7f4e8">逐帧 BlendShape 权重</text>
     <text x="732" y="351" class="detail" style="fill:#b5e6d9">下颌张开 jawOpen</text>
     <text x="732" y="377" class="detail" style="fill:#b5e6d9">双唇收拢 mouthPucker</text>
     <text x="996" y="351" class="detail" style="fill:#b5e6d9" text-anchor="end">0.60</text>
@@ -82,6 +82,6 @@
     <path class="arrow" d="M332 348h32"/>
     <path class="arrow" d="M676 348h32"/>
     <path d="M28 415h984" stroke="#344158"/>
-    <text x="28" y="438" class="detail">每一帧可以同时应用多个动作；传给 UE 的是动作权重，不是这一组顶点。</text>
+    <text x="28" y="438" class="detail">同帧可叠加多个 BlendShape；传入 UE 的数据仅含通道与权重，不含顶点位移。</text>
   </g>
 </svg>
