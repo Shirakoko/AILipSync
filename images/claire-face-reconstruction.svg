@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 344" role="img" aria-labelledby="title desc">
+  <title id="title">从波形到参考脸的顶点位移</title>
+  <desc id="desc">Claire 读取 0.52 秒声音和指定情绪，预测皮肤与舌头的 PCA 系数。这些系数有正有负，表示基础变形的用量，不是命名动作的权重。SDK 用模型文件里的基础变形重建参考脸。图中的脸和数值仅为示意。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M1 1l5 3-5 3" fill="none" stroke="#b3c6e3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="1040" height="344" rx="18" fill="#101827"/>
+  <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="28" y="39" fill="#f1f5ff" font-size="23" font-weight="700">从波形到参考脸的顶点位移</text>
+    <text x="1012" y="37" text-anchor="end" fill="#a9bcdb" font-size="15">单帧示意 · 非实际网格和数值</text>
+    <path d="M28 52h984" stroke="#344158"/>
+
+    <g fill="#1b2940" stroke="#506586">
+      <rect x="28" y="70" width="250" height="224" rx="10"/>
+      <rect x="322" y="70" width="287" height="224" rx="10"/>
+      <rect x="655" y="70" width="357" height="224" rx="10"/>
+    </g>
+    <g fill="#f1f5ff" font-size="19" font-weight="700">
+      <text x="46" y="101">01 · 输入模型</text>
+      <text x="340" y="101">02 · 预测 PCA 系数</text>
+      <text x="673" y="101">03 · SDK 还原参考脸</text>
+    </g>
+
+    <rect x="46" y="118" width="214" height="52" rx="7" fill="#152237"/>
+    <path d="M54 144h199" stroke="#506586"/>
+    <path d="M54 144l6 2 6-5 6 3 6 5 6-13 6 10 6 5 6-19 6 13 6-6 6 21 6-33 6 25 6-6 6 17 6-35 6 25 6-8 6-10 6 16 6-8 6 5 6-2 6 6 6-16 6 12 6-2 6 7 6-13 6 7 6-3 6 1"
+      fill="none" stroke="#9ebef3" stroke-width="1.7" stroke-linejoin="round"/>
+    <text x="46" y="194" fill="#c4d3ea" font-size="15">0.52 秒音频 + 指定情绪</text>
+    <text x="46" y="237" fill="#f1f5ff" font-size="19" font-weight="700">Claire</text>
+    <text x="46" y="263" fill="#a9bcdb" font-size="15">Wav2Vec 2.0 · 提取声音特征</text>
+
+    <path d="M460 119v105" stroke="#8098bd" stroke-dasharray="3 4"/>
+    <text x="460" y="238" text-anchor="middle" fill="#a9bcdb" font-size="13">0</text>
+    <g fill="#253750">
+      <rect x="386" y="131" width="148" height="12" rx="3"/>
+      <rect x="386" y="163" width="148" height="12" rx="3"/>
+      <rect x="386" y="195" width="148" height="12" rx="3"/>
+    </g>
+    <g>
+      <rect x="460" y="131" width="52" height="12" rx="3" fill="#74cbb8"/>
+      <rect x="438" y="163" width="22" height="12" rx="3" fill="#f2ba82"/>
+      <rect x="460" y="195" width="15" height="12" rx="3" fill="#74cbb8"/>
+    </g>
+    <g fill="#e1ebff" font-size="15">
+      <text x="341" y="142">c₁</text>
+      <text x="341" y="174">c₂</text>
+      <text x="341" y="206">c₃</text>
+      <text x="590" y="142" text-anchor="end">+0.70</text>
+      <text x="590" y="174" text-anchor="end">−0.30</text>
+      <text x="590" y="206" text-anchor="end">+0.20</text>
+    </g>
+    <text x="340" y="267" fill="#a9bcdb" font-size="15">PCA 系数不同于面部动作权重。</text>
+
+    <g transform="translate(692 119)">
+      <path d="M47 3C22 3 9 18 9 43c0 20 8 34 19 46 6 7 12 10 19 10s13-3 19-10c11-12 19-26 19-46C85 18 72 3 47 3Z"
+        fill="#1d304a" stroke="#93acd1" stroke-width="1.6"/>
+      <path d="M14 29l13 17 20-10 20 10 13-17M27 46L16 64l18 4 13-10 13 10 18-4-11-18M27 46l20 12 20-12M16 64l17 22 14-7 14 7 17-22M34 68l13 11 13-11"
+        fill="none" stroke="#5e7da9" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M26 43h9m24 0h9M39 72q8 3 16 0" fill="none" stroke="#c9daf4" stroke-width="1.7" stroke-linecap="round"/>
+      <g fill="#a9bcdb"><circle cx="16" cy="64" r="2"/><circle cx="78" cy="64" r="2"/><circle cx="34" cy="68" r="2"/><circle cx="60" cy="68" r="2"/><circle cx="47" cy="79" r="2"/></g>
+    </g>
+    <g transform="translate(880 119)">
+      <path d="M47 3C22 3 9 18 9 43c0 20 8 37 19 51 6 8 12 13 19 13s13-5 19-13c11-14 19-31 19-51C85 18 72 3 47 3Z"
+        fill="#163536" stroke="#8ed5c6" stroke-width="1.6"/>
+      <path d="M14 29l13 17 20-10 20 10 13-17M27 46L16 66l18 6 13-14 13 14 18-6-11-20M27 46l20 12 20-12M16 66l17 27 14-7 14 7 17-27M34 72l13 14 13-14"
+        fill="none" stroke="#599c94" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M26 43h9m24 0h9M38 75q9-5 18 0q-9 12-18 0Z" fill="#112329" stroke="#b4e9dd" stroke-width="1.7" stroke-linecap="round"/>
+      <g fill="#a3ecd9"><circle cx="16" cy="66" r="2"/><circle cx="78" cy="66" r="2"/><circle cx="34" cy="72" r="2"/><circle cx="60" cy="72" r="2"/><circle cx="47" cy="86" r="2"/></g>
+    </g>
+    <g fill="#c4d3ea" font-size="15" text-anchor="middle">
+      <text x="739" y="249">中性参考脸</text>
+      <text x="927" y="249">当前帧脸型</text>
+      <text x="833" y="159">叠加变形</text>
+    </g>
+    <g fill="none" stroke="#b3c6e3" stroke-width="1.7" marker-end="url(#arrow)">
+      <path d="M283 182h32"/>
+      <path d="M614 182h34"/>
+      <path d="M801 177h65"/>
+    </g>
+    <path d="M28 309h984" stroke="#344158"/>
+    <text x="28" y="331" fill="#a9bcdb" font-size="15">SDK 用 model_data.npz 中的基础变形重建顶点位移，而不是直接修改 UE 角色。</text>
+  </g>
+</svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 321" role="img" aria-labelledby="title desc">
+  <title id="title">相邻动画帧的音频上下文</title>
+  <desc id="desc">上方是一段示意波形。下方两个相邻窗口的长度都为 0.52 秒，每个窗口以对应动画帧的时刻为中心。两帧中心相隔 1/60 秒，因此音频窗口高度重叠。为了看清区别，图中帧间距被放大。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M1 1l5 3-5 3" fill="none" stroke="#c4d3ea" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="1040" height="321" rx="18" fill="#101827"/>
+  <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <text x="28" y="39" fill="#f1f5ff" font-size="23" font-weight="700">相邻动画帧的音频上下文</text>
+    <text x="1012" y="37" text-anchor="end" fill="#a9bcdb" font-size="15">示意波形 · 帧间距已放大</text>
+    <path d="M28 52h984" stroke="#344158"/>
+
+    <text x="28" y="97" fill="#f1f5ff" font-size="16" font-weight="700">整段配音</text>
+    <text x="28" y="118" fill="#a9bcdb" font-size="14">16 kHz 波形</text>
+    <path d="M206 103h795" fill="none" stroke="#667c9e" marker-end="url(#arrow)"/>
+    <polyline points="206,103 212,107 218,100 224,106 230,101 236,101 242,109 248,100 254,104 260,103 266,99 272,109 278,101 284,101 290,105 296,98 302,109 308,103 314,98 320,107 326,98 332,107 338,106 344,94 350,108 356,100 362,105 368,111 374,90 380,107 386,104 392,100 398,117 404,87 410,103 416,112 422,94 428,119 434,89 440,94 446,122 452,91 458,115 464,97 470,85 476,126 482,95 488,106 494,106 500,82 506,122 512,102 518,97 524,111 530,86 536,114 542,109 548,93 554,111 560,93 566,107 572,113 578,92 584,108 590,99 596,102 602,115 608,93 614,104 620,104 626,98 632,117 638,94 644,99 650,110 656,94 662,117 668,98 674,91 680,116 686,94 692,114 698,105 704,84 710,118 716,99 722,106 728,112 734,82 740,114 746,106 752,98 758,114 764,86 770,108 776,113 782,94 788,112 794,92 800,101 806,118 812,93 818,109 824,98 830,95 836,122 842,94 848,103 854,105 860,92 866,118 872,100 878,98 884,108 890,96 896,111 902,104 908,97 914,107 920,99 926,106 932,106 938,97 944,106 950,102 956,103 962,107 968,97 974,104 980,104" fill="none" stroke="#c0d0ee" stroke-width="1.65" stroke-linejoin="round"/>
+    <text x="1012" y="130" text-anchor="end" fill="#a9bcdb" font-size="13">时间</text>
+
+    <rect x="222" y="144" width="628" height="37" rx="7" fill="#153737" stroke="#5bbca8"/>
+    <rect x="264" y="204" width="628" height="37" rx="7" fill="#213756" stroke="#78a9ee"/>
+    <g stroke-dasharray="4 5" fill="none">
+      <path d="M536 114v157" stroke="#6ec9b5"/>
+      <path d="M578 114v157" stroke="#95bcf4"/>
+    </g>
+    <circle cx="536" cy="162.5" r="5.5" fill="#a3ecd9"/>
+    <circle cx="578" cy="222.5" r="5.5" fill="#afd1ff"/>
+    <g font-size="16" font-weight="700">
+      <text x="28" y="157" fill="#a3ecd9">窗口 A</text>
+      <text x="28" y="217" fill="#afd1ff">窗口 B</text>
+    </g>
+    <g fill="#c4d3ea" font-size="14">
+      <text x="28" y="178">预测第 n 帧</text>
+      <text x="28" y="238">预测第 n + 1 帧</text>
+      <text x="240" y="168">0.52 秒 · 8,320 个采样点</text>
+      <text x="282" y="228">0.52 秒 · 8,320 个采样点</text>
+      <text x="833" y="168" text-anchor="end">圆点是窗口中心</text>
+      <text x="875" y="228" text-anchor="end">圆点是窗口中心</text>
+    </g>
+
+    <path d="M536 278h42m-42-5v10m42-10v10" fill="none" stroke="#c4d3ea" stroke-width="1.4"/>
+    <text x="597" y="283" fill="#f1f5ff" font-size="15" font-weight="700">两帧相隔 1/60 秒 ≈ 16.7 毫秒</text>
+  </g>
+</svg>
