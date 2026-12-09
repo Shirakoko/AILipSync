@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "python3.12 -m pip install --disable-pip-version-check --target /tmp/ailipsync-readme-deps markdown-it-py==4.3.0",
+  "buildCommand": "PYTHONPATH=/tmp/ailipsync-readme-deps python3.12 Tools/build_readme_site.py --output-dir readme-site",
+  "outputDirectory": "readme-site"
+}

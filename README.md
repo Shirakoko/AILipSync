@@ -1,6 +1,6 @@
 # AI Lip Sync · Unreal Engine 5.5
 
-**[网页版 README](https://shirakoko.github.io/AILipSync/)**
+**[网页版 README](https://ailipsync-shirakoko.vercel.app/)**
 
 将配音烘焙为 UE 角色面部动画，适用于剧情对白、NPC 语音和过场动画。模型推理在编辑器内本地运行，游戏端直接播放烘焙后的动画资产。
 
