@@ -1,0 +1,354 @@
+#include "AILipSyncBackend.h"
+
+#include "AILipSyncSettings.h"
+#include "Dom/JsonObject.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/FileHelper.h"
+#include "Misc/ScopedSlowTask.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace AILipSync
+{
+namespace
+{
+struct FSkinField { const TCHAR* Name; double Maximum; };
+constexpr FSkinField SkinFields[] =
+{
+    {TEXT("upper-face-strength"), 2.0}, {TEXT("lower-face-strength"), 2.0},
+    {TEXT("upper-face-smoothing"), double(0.1f)}, {TEXT("lower-face-smoothing"), double(0.1f)},
+};
+
+bool IsParameterNumber(double Value, double Maximum)
+{
+    return FMath::IsFinite(Value) && Value >= 0.0 && Value <= Maximum;
+}
+
+bool IsEmotionName(const FString& Name)
+{
+    if (Name.IsEmpty())
+    {
+        return false;
+    }
+    for (TCHAR Ch : Name)
+    {
+        if (!((Ch >= 'a' && Ch <= 'z') || (Ch >= 'A' && Ch <= 'Z') || (Ch >= '0' && Ch <= '9') || Ch == '_' || Ch == '-'))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+}
+
+void FInferenceParameters::ResetValues()
+{
+    for (auto* Group : {&Emotions, &Skin})
+    {
+        for (FInferenceParameter& Parameter : *Group)
+        {
+            Parameter.Value = Parameter.Default;
+        }
+    }
+}
+
+FString FInferenceParameters::ToJson() const
+{
+    const auto ToObject = [](const TArray<FInferenceParameter>& Group)
+    {
+        const TSharedRef<FJsonObject> Object = MakeShared<FJsonObject>();
+        for (const FInferenceParameter& Parameter : Group)
+        {
+            Object->SetNumberField(Parameter.Name, Parameter.Value);
+        }
+        return Object;
+    };
+    const TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+    Root->SetStringField(TEXT("model"), ModelId);
+    Root->SetStringField(TEXT("modelPath"), ModelPath);
+    Root->SetObjectField(TEXT("emotions"), ToObject(Emotions));
+    Root->SetObjectField(TEXT("skin"), ToObject(Skin));
+    FString Json;
+    FJsonSerializer::Serialize(Root, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json));
+    return Json;
+}
+
+bool ParseBackendDescription(const FString& Json, FInferenceParameters& Parameters, FString& Error)
+{
+    Error = TEXT("Invalid Claire parameter description. Verify the inference executable and model configuration.");
+    TSharedPtr<FJsonObject> Root;
+    FInferenceParameters Parsed;
+    FString Schema;
+    const TArray<TSharedPtr<FJsonValue>>* Emotions = nullptr;
+    const TSharedPtr<FJsonObject>* Skin = nullptr;
+    if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid() ||
+        !Root->TryGetStringField(TEXT("schema"), Schema) || Schema != TEXT("ailipsync.claire.parameters.v1") ||
+        !Root->TryGetStringField(TEXT("model"), Parsed.ModelId) || Parsed.ModelId.IsEmpty() ||
+        !Root->TryGetArrayField(TEXT("emotions"), Emotions) || Emotions->IsEmpty() || Emotions->Num() > 64 ||
+        !Root->TryGetObjectField(TEXT("skin"), Skin) || !Skin->IsValid())
+    {
+        return false;
+    }
+    TSet<FString> SeenNames;
+    for (const TSharedPtr<FJsonValue>& Entry : *Emotions)
+    {
+        const TSharedPtr<FJsonObject>* Object = nullptr;
+        FString Name;
+        double Default = 0;
+        if (!Entry->TryGetObject(Object) || !Object->IsValid() ||
+            !(*Object)->TryGetStringField(TEXT("name"), Name) || !IsEmotionName(Name) || SeenNames.Contains(Name) ||
+            !(*Object)->TryGetNumberField(TEXT("default"), Default) || !IsParameterNumber(Default, 1.0))
+        {
+            return false;
+        }
+        SeenNames.Add(Name);
+        Parsed.Emotions.Add({MoveTemp(Name), float(Default), float(Default)});
+    }
+    for (const FSkinField& Field : SkinFields)
+    {
+        double Default = 0;
+        if (!(*Skin)->TryGetNumberField(Field.Name, Default) || !IsParameterNumber(Default, Field.Maximum))
+        {
+            return false;
+        }
+        Parsed.Skin.Add({Field.Name, float(Default), float(Default), float(Field.Maximum)});
+    }
+    Parameters = MoveTemp(Parsed);
+    Error.Reset();
+    return true;
+}
+
+#if PLATFORM_WINDOWS
+namespace
+{
+// CreateProc takes a Windows command line, not an argv array. Encode one complete argument.
+FString QuoteArg(const FString& Arg)
+{
+    FString Result = TEXT("\"");
+    int32 Slashes = 0;
+    for (const TCHAR Ch : Arg)
+    {
+        if (Ch == TEXT('\\'))
+        {
+            ++Slashes;
+            continue;
+        }
+        Result += FString::ChrN(Ch == TEXT('"') ? 2 * Slashes + 1 : Slashes, TEXT('\\'));
+        Result.AppendChar(Ch);
+        Slashes = 0;
+    }
+    return Result + FString::ChrN(2 * Slashes, TEXT('\\')) + TEXT("\"");
+}
+
+bool ResolveBackend(FString& Exe, FString& Model, FString& Error)
+{
+    const UAILipSyncSettings* Settings = GetDefault<UAILipSyncSettings>();
+    const FString ProjectDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+    const FString ConfiguredExe = Settings->BackendExecutable.FilePath;
+    Exe = FPaths::ConvertRelativePathToFull(ProjectDir, ConfiguredExe);
+    if (ConfiguredExe.IsEmpty() || !FPaths::GetExtension(Exe).Equals(TEXT("exe"), ESearchCase::IgnoreCase) ||
+        !FPaths::FileExists(Exe))
+    {
+        Error = TEXT("Set a local inference .exe in Project Settings > AI Lip Sync before generating from WAV.");
+        return false;
+    }
+    if (!Settings->Model.IsEmpty())
+    {
+        const FString LocalModel = FPaths::ConvertRelativePathToFull(ProjectDir, Settings->Model);
+        Model = FPaths::FileExists(LocalModel) ? LocalModel : Settings->Model;
+    }
+    return true;
+}
+
+bool MakeOutputPath(FString& Output, FString& Error)
+{
+    const FString TempDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("AILipSync"));
+    if (!IFileManager::Get().DirectoryExists(*TempDir) && !IFileManager::Get().MakeDirectory(*TempDir, true))
+    {
+        Error = FString::Printf(TEXT("Cannot create backend output directory: %s"), *TempDir);
+        return false;
+    }
+    Output = TempDir / (FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT(".json"));
+    return true;
+}
+
+bool LaunchBackend(const FString& Exe, const FString& Args, bool bInference, FString& Error, bool* bWasCancelled)
+{
+    void* ReadPipe = nullptr;
+    void* WritePipe = nullptr;
+    if (!FPlatformProcess::CreatePipe(ReadPipe, WritePipe))
+    {
+        Error = TEXT("Cannot create a pipe for local inference diagnostics.");
+        return false;
+    }
+    const FString WorkingDir = FPaths::GetPath(Exe);
+    FProcHandle Process = FPlatformProcess::CreateProc(*Exe, *Args, false, true, true, nullptr, 0,
+        *WorkingDir, WritePipe, nullptr, WritePipe);
+    if (!Process.IsValid())
+    {
+        FPlatformProcess::ClosePipe(ReadPipe, WritePipe);
+        Error = FString::Printf(TEXT("Could not launch the local inference executable: %s"), *Exe);
+        return false;
+    }
+
+    FScopedSlowTask Progress(0.0f, NSLOCTEXT("AILipSync", "InferenceProgress", "Generating lip sync locally…"));
+    if (bInference && !FApp::IsUnattended())
+    {
+        Progress.MakeDialog(true);
+    }
+    const double Deadline = FPlatformTime::Seconds() +
+        (bInference ? FMath::Clamp(GetDefault<UAILipSyncSettings>()->TimeoutSeconds, 1, 3600) : 15);
+    FString LogTail;
+    auto Drain = [&]()
+    {
+        LogTail += FPlatformProcess::ReadPipe(ReadPipe);
+        LogTail.RightInline(4000, EAllowShrinking::No);
+    };
+    while (FPlatformProcess::IsProcRunning(Process))
+    {
+        Drain();
+        if (bInference)
+        {
+            Progress.EnterProgressFrame(0.0f);
+        }
+        const bool bCancelled = bInference && Progress.ShouldCancel();
+        if (bCancelled || FPlatformTime::Seconds() >= Deadline)
+        {
+            Error = bCancelled ? TEXT("Local inference cancelled.") :
+                (bInference ? TEXT("Local inference timed out.") : TEXT("Reading the local model parameters timed out."));
+            if (bWasCancelled)
+            {
+                *bWasCancelled = bCancelled;
+            }
+            FPlatformProcess::TerminateProc(Process, true);
+            FPlatformProcess::WaitForProc(Process);
+            break;
+        }
+        FPlatformProcess::Sleep(0.04f);
+    }
+    Drain();
+    int32 ExitCode = -1;
+    const bool bHasExitCode = FPlatformProcess::GetProcReturnCode(Process, &ExitCode);
+    FPlatformProcess::CloseProc(Process);
+    FPlatformProcess::ClosePipe(ReadPipe, WritePipe);
+
+    if (Error.IsEmpty() && (!bHasExitCode || ExitCode != 0))
+    {
+        if (ExitCode == static_cast<int32>(0xC0000135u) || ExitCode == static_cast<int32>(0xC000007Bu))
+        {
+            Error = TEXT("A local inference DLL is missing or incompatible. Launch with OpenDemo.cmd and check CUDA, TensorRT and audio2x.dll.");
+        }
+        else
+        {
+            Error = FString::Printf(TEXT("Local %s failed (exit code %d).\n%s"),
+                bInference ? TEXT("inference") : TEXT("model description"), ExitCode, *LogTail);
+        }
+    }
+    return Error.IsEmpty();
+}
+}
+#endif
+
+bool DescribeBackend(FInferenceParameters& Parameters, FString& Error)
+{
+    Error.Reset();
+#if PLATFORM_WINDOWS
+    FString Exe, Model, Output, Json;
+    if (!ResolveBackend(Exe, Model, Error))
+    {
+        return false;
+    }
+    if (!FPaths::FileExists(Model))
+    {
+        Error = TEXT("Set the Claire model.json in Project Settings > AI Lip Sync.");
+        return false;
+    }
+    if (!MakeOutputPath(Output, Error))
+    {
+        return false;
+    }
+    bool bOk = LaunchBackend(Exe, TEXT("--describe-model --model ") + QuoteArg(Model) +
+        TEXT(" --output ") + QuoteArg(Output), false, Error, nullptr);
+    if (bOk)
+    {
+        if (!FFileHelper::LoadFileToString(Json, *Output))
+        {
+            Error = TEXT("The local executable did not return a model description. Rebuild the Audio2Face CLI.");
+            bOk = false;
+        }
+        else
+        {
+            bOk = ParseBackendDescription(Json, Parameters, Error);
+            if (bOk)
+            {
+                Parameters.ModelPath = MoveTemp(Model);
+            }
+        }
+    }
+    IFileManager::Get().Delete(*Output, false, false, true);
+    return bOk;
+#else
+    Error = TEXT("Local Claire parameters are currently supported on Win64.");
+    return false;
+#endif
+}
+
+bool RunBackend(const FString& AudioPath, FClip& Clip, FString& Error, const FInferenceParameters* Parameters, bool* bWasCancelled)
+{
+    Error.Reset();
+    if (bWasCancelled)
+    {
+        *bWasCancelled = false;
+    }
+#if PLATFORM_WINDOWS
+    if (!FPaths::GetExtension(AudioPath).Equals(TEXT("wav"), ESearchCase::IgnoreCase) || !FPaths::FileExists(AudioPath))
+    {
+        Error = TEXT("Select an existing WAV file.");
+        return false;
+    }
+    FString Exe, Model, Output;
+    if (!ResolveBackend(Exe, Model, Error) || !MakeOutputPath(Output, Error))
+    {
+        return false;
+    }
+    if (Parameters && Parameters->ModelPath != Model)
+    {
+        Error = TEXT("The configured model changed. Close and reopen the generation panel to load its parameters.");
+        return false;
+    }
+    FString Args = TEXT("--input ") + QuoteArg(FPaths::ConvertRelativePathToFull(AudioPath)) +
+        TEXT(" --output ") + QuoteArg(Output);
+    if (!Model.IsEmpty())
+    {
+        Args += TEXT(" --model ") + QuoteArg(Model);
+    }
+    const auto Format = [](float Value) { return FString::Printf(TEXT("%.9g"), double(Value)); };
+    if (Parameters)
+    {
+        const bool bUseEmotion = Parameters->Emotions.ContainsByPredicate(
+            [](const FInferenceParameter& Item) { return Item.Value != 0.f || Item.Default != 0.f; });
+        for (const FInferenceParameter& Emotion : Parameters->Emotions)
+        {
+            if (bUseEmotion)
+            {
+                Args += TEXT(" --emotion ") + QuoteArg(Emotion.Name + TEXT("=") + Format(Emotion.Value));
+            }
+        }
+        for (const FInferenceParameter& Item : Parameters->Skin)
+        {
+            if (Item.Value != Item.Default)
+            {
+                Args += TEXT(" --") + Item.Name + TEXT(" ") + Format(Item.Value);
+            }
+        }
+    }
+    const bool bOk = LaunchBackend(Exe, Args, true, Error, bWasCancelled) && LoadClip(Output, Clip, Error);
+    IFileManager::Get().Delete(*Output, false, false, true);
+    return bOk;
+#else
+    Error = TEXT("Launching the local inference backend is currently supported on Win64. JSON import is still available.");
+    return false;
+#endif
+}
+}
