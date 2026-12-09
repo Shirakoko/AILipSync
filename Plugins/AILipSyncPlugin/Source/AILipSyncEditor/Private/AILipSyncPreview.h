@@ -40,5 +40,7 @@ namespace AILipSync
     ULevelSequence* BuildOpenLevelPreview(const FString& Wav, const FInferenceParameters* Parameters, FString& Error,
         USoundWave* SourceAudio = nullptr);
     ULevelSequence* BuildOpenLevelQaPreview(const FString& ReportPath, FQaBundle& Bundle, FString& Error);
+    bool ExportOpenLevelClosureQa(const FString& ReportPath, FString& Error);
+    ULevelSequence* BuildOpenLevelClosureQaPreview(const FString& ReportPath, const FString& Variant, FString& Error);
     void RefreshPreviewFace();
 }

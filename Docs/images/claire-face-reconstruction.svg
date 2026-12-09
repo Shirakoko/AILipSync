@@ -51,7 +51,7 @@
       <text x="590" y="174" text-anchor="end">−0.30</text>
       <text x="590" y="206" text-anchor="end">+0.20</text>
     </g>
-    <text x="340" y="267" fill="#a9bcdb" font-size="15">这些数不是张嘴、闭唇的权重。</text>
+    <text x="340" y="267" fill="#a9bcdb" font-size="15">PCA 系数不同于面部动作权重。</text>
 
     <g transform="translate(692 119)">
       <path d="M47 3C22 3 9 18 9 43c0 20 8 34 19 46 6 7 12 10 19 10s13-3 19-10c11-12 19-26 19-46C85 18 72 3 47 3Z"

@@ -4,6 +4,8 @@ Claire v2.3.1 还是原有的音频到表情模型。这里新增的是台词与
 
 本机 24 条真实录音的 [基准结果](BENCHMARK.md) 显示，这版规则尚不能作为验收门槛。
 
+用内部 WAV 和台词试跑 Taro 的闭唇修正训练，见[闭唇修正试跑](CLOSURE_PILOT.md)。该流程仅用模拟标签，不改变默认生成。
+
 ## 快速预览
 
 1. 打开放有角色和摄像机的关卡。本仓库的测试关卡是 `/Game/AILipSync/Demo/L_LipSyncDemo`。打开 **Window → AI Lip Sync**；在「角色」下拉中选 **面部映射资产**，右侧选 `/Game/AILipSync/Demo/DA_MetaHumanFaceMap`，再点 **打开质检预览…**。

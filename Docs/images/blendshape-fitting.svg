@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 337" role="img" aria-labelledby="title desc">
-  <title id="title">BlendShape Solver 如何求动作权重</title>
+  <title id="title">BlendShape 权重求解</title>
   <desc id="desc">求解器已知参考脸的目标形状，以及每个预设动作对脸部顶点的位移。它叠加加权的位移，并与目标脸比较，得到接近目标的动作组合。右侧数值为示意，多个动作可以同时非零。</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
@@ -8,7 +8,7 @@
   </defs>
   <rect width="1040" height="337" rx="18" fill="#101827"/>
   <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
-    <text x="28" y="39" fill="#f1f5ff" font-size="23" font-weight="700">一张预测脸，拆成多项可叠加的动作</text>
+    <text x="28" y="39" fill="#f1f5ff" font-size="23" font-weight="700">BlendShape 权重求解</text>
     <text x="1012" y="37" text-anchor="end" fill="#a9bcdb" font-size="15">单帧示意 · 数值非实测</text>
     <path d="M28 52h984" stroke="#344158"/>
 
@@ -45,7 +45,7 @@
       <text x="994" y="139" text-anchor="end">0.60</text>
       <text x="723" y="180">mouthClose · 闭唇</text>
       <text x="994" y="180" text-anchor="end">0.25</text>
-      <text x="723" y="221">mouthPucker · 噘嘴</text>
+      <text x="723" y="221">mouthPucker · 双唇收拢</text>
       <text x="994" y="221" text-anchor="end">0.10</text>
     </g>
     <g fill="#29474b">
@@ -68,6 +68,6 @@
       <path d="M668 178h31"/>
     </g>
     <path d="M28 302h984" stroke="#344158"/>
-    <text x="28" y="324" fill="#a9bcdb" font-size="15">一帧不是从几个口型里单选。下颌开度、闭唇、噘嘴等权重可以同时生效。</text>
+    <text x="28" y="324" fill="#a9bcdb" font-size="15">下颌张开、闭唇、双唇收拢等动作通道可在同一帧叠加。</text>
   </g>
 </svg>

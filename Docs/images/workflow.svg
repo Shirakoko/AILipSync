@@ -23,7 +23,7 @@
       <text x="726" y="98">表演参数 · 可选</text>
     </g>
     <g fill="#c4d3ea" font-size="15">
-      <text x="46" y="126">送入程序：16 kHz / 单声道 PCM16</text>
+      <text x="46" y="126">统一为 16 kHz / 单声道 PCM16</text>
       <text x="386" y="126">引用 TensorRT 引擎和求解数据</text>
       <text x="726" y="126">情绪权重、上下脸幅度与平滑</text>
     </g>
@@ -41,7 +41,7 @@
       <text x="716" y="260">03 · 整理为 ARKit 52</text>
     </g>
     <g fill="#c4d3ea" font-size="15">
-      <text x="62" y="285">每个输出时刻读取约 0.52 秒声音</text>
+      <text x="62" y="285">每帧使用 0.52 秒音频上下文</text>
       <text x="389" y="285">根据顶点位移拟合动作权重</text>
       <text x="716" y="285">按动作名对应，权重限制在 0–1</text>
     </g>
@@ -50,7 +50,7 @@
     <rect x="548" y="363" width="464" height="69" rx="10" fill="#1b2940" stroke="#506586"/>
     <text x="46" y="391" fill="#c7f4e8" font-size="19" font-weight="700">推理输出 · ARKit 52 JSON</text>
     <text x="46" y="416" fill="#b5e6d9" font-size="15">60 fps；每帧 52 个动作权重</text>
-    <text x="566" y="391" fill="#f1f5ff" font-size="19" font-weight="700">UE 插件 · 这一步才用目标角色</text>
+    <text x="566" y="391" fill="#f1f5ff" font-size="19" font-weight="700">UE 插件 · 目标角色映射</text>
     <text x="566" y="416" fill="#c4d3ea" font-size="15">映射动作并烘焙成 AnimSequence</text>
     <text x="500" y="388" text-anchor="middle" fill="#a9bcdb" font-size="13">读入</text>
 

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 321" role="img" aria-labelledby="title desc">
-  <title id="title">Claire 如何为相邻动画帧读取音频</title>
+  <title id="title">相邻动画帧的音频上下文</title>
   <desc id="desc">上方是一段示意波形。下方两个相邻窗口的长度都为 0.52 秒，每个窗口以对应动画帧的时刻为中心。两帧中心相隔 1/60 秒，因此音频窗口高度重叠。为了看清区别，图中帧间距被放大。</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
@@ -8,7 +8,7 @@
   </defs>
   <rect width="1040" height="321" rx="18" fill="#101827"/>
   <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
-    <text x="28" y="39" fill="#f1f5ff" font-size="23" font-weight="700">每一帧都能「听到」前后的声音</text>
+    <text x="28" y="39" fill="#f1f5ff" font-size="23" font-weight="700">相邻动画帧的音频上下文</text>
     <text x="1012" y="37" text-anchor="end" fill="#a9bcdb" font-size="15">示意波形 · 帧间距已放大</text>
     <path d="M28 52h984" stroke="#344158"/>
 

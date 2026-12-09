@@ -2,9 +2,11 @@
 
 #include "AILipSyncBackend.h"
 #include "AILipSyncBake.h"
+#include "AILipSyncClosureQa.h"
 #include "AILipSyncQa.h"
 #include "AILipSyncRigMap.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/PoseAsset.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetToolsModule.h"
 #include "Camera/CameraActor.h"
@@ -161,7 +163,7 @@ bool ResolveOpenLevel(USkeletalMeshComponent*& Face, UAILipSyncRigMap*& Map, ACa
 
 ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, USkeletalMeshComponent& Face,
     ACameraActor& Camera, FString& Error, const FClip* PreparedClip, const FInferenceParameters* Parameters,
-    USoundWave* SourceAudio, const FQaBundle* Qa)
+    USoundWave* SourceAudio, const FQaBundle* Qa, const FString* ClosureVariant = nullptr)
 {
     TStrongObjectPtr<USkeletalMesh> Mesh(Face.GetSkeletalMeshAsset());
     if (!Mesh)
@@ -193,11 +195,13 @@ ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, U
         Error = TEXT("The level or character changed during inference. No preview was saved.");
         return nullptr;
     }
-    const FString Folder = Qa ? FString(GeneratedFolder) / TEXT("QA") : FString(GeneratedFolder);
+    const FString Folder = ClosureVariant ? FString(GeneratedFolder) / TEXT("ClosurePilot")
+        : (Qa ? FString(GeneratedFolder) / TEXT("QA") : FString(GeneratedFolder));
     const FString SourceName = SourceAudio ? SourceAudio->GetName() : Wav;
     const FString AssetStem = Qa ? Qa->SampleId : FPaths::GetBaseFilename(SourceName);
     // AssetTools interprets a trailing number as a numeric suffix; corpus IDs can exceed int32.
-    const FString Stem = ObjectTools::SanitizeObjectName(AssetStem).Left(70) + (Qa ? TEXT("_QA") : TEXT(""));
+    const FString Stem = ObjectTools::SanitizeObjectName(AssetStem).Left(70) +
+        (ClosureVariant ? TEXT("_Closure_") + *ClosureVariant : (Qa ? TEXT("_QA") : TEXT("")));
     TArray<UObject*, TInlineAllocator<3>> NewAssets;
     TArray<FString> UnsavedFiles;
     bool bCommitted = false;
@@ -238,6 +242,20 @@ ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, U
         return nullptr;
     }
     NewAssets.Add(Animation);
+    if (ClosureVariant && *ClosureVariant != TEXT("original"))
+    {
+        UPoseAsset* Pose = RigMap ? RigMap->FacePoseAsset.LoadSynchronous() : nullptr;
+        if (!Pose || !Qa)
+        {
+            Error = TEXT("Closure QA requires a MetaHuman face pose and an aligned QA report.");
+            return nullptr;
+        }
+        const FString Path = FPaths::GetPath(Wav) / (TEXT("native_") + *ClosureVariant + TEXT(".json"));
+        if (!ApplyClosureSnapshot(*Animation, *Pose, *Qa, Path, Error))
+        {
+            return nullptr;
+        }
+    }
     if (Parameters || SourceAudio || Qa)
     {
         UMetaData* Meta = Animation->GetOutermost()->GetMetaData();
@@ -553,6 +571,56 @@ ULevelSequence* BuildOpenLevelQaPreview(const FString& ReportPath, FQaBundle& Bu
     TStrongObjectPtr<USkeletalMeshComponent> KeepFace(Face);
     TStrongObjectPtr<ACameraActor> KeepCamera(Camera);
     return SaveLevelPreview(Bundle.Wav, Map, *Face, *Camera, Error, &Bundle.Clip, nullptr, nullptr, &Bundle);
+}
+
+bool ExportOpenLevelClosureQa(const FString& ReportPath, FString& Error)
+{
+    USkeletalMeshComponent* Face = nullptr;
+    UAILipSyncRigMap* Map = nullptr;
+    ACameraActor* Camera = nullptr;
+    FQaBundle Bundle;
+    if (!ResolveOpenLevel(Face, Map, Camera, Error) || !LoadQaBundle(ReportPath, Bundle, Error))
+    {
+        return false;
+    }
+    TStrongObjectPtr<UPoseAsset> Pose(Map ? Map->FacePoseAsset.LoadSynchronous() : nullptr);
+    if (!Pose.Get() || !Bundle.bAligned)
+    {
+        Error = TEXT("Closure QA export requires an aligned clip and a MetaHuman face pose.");
+        return false;
+    }
+    TStrongObjectPtr<UAnimSequence> Animation(NewObject<UAnimSequence>());
+    Animation->SetSkeleton(Face->GetSkeletalMeshAsset()->GetSkeleton());
+    Animation->SetPreviewMesh(Face->GetSkeletalMeshAsset(), false);
+    const FString Output = FPaths::GetPath(ReportPath) / TEXT("native_original.json");
+    return WriteFacePoseCurves(*Animation, *Pose, Bundle.Clip, Error) &&
+        ExportClosureSnapshot(*Animation, *Pose, Bundle, Output, Error);
+}
+
+ULevelSequence* BuildOpenLevelClosureQaPreview(const FString& ReportPath, const FString& Variant, FString& Error)
+{
+    if (Variant != TEXT("original") && Variant != TEXT("script") && Variant != TEXT("model"))
+    {
+        Error = TEXT("Unsupported closure QA variant.");
+        return nullptr;
+    }
+    USkeletalMeshComponent* Face = nullptr;
+    UAILipSyncRigMap* Map = nullptr;
+    ACameraActor* Camera = nullptr;
+    FQaBundle Bundle;
+    if (!ResolveOpenLevel(Face, Map, Camera, Error) || !LoadQaBundle(ReportPath, Bundle, Error))
+    {
+        return nullptr;
+    }
+    if (!Map || Map->FacePoseAsset.IsNull() || !Bundle.bAligned)
+    {
+        Error = TEXT("Closure QA preview requires an aligned clip and a MetaHuman face pose.");
+        return nullptr;
+    }
+    TStrongObjectPtr<UAILipSyncRigMap> KeepMap(Map);
+    TStrongObjectPtr<USkeletalMeshComponent> KeepFace(Face);
+    TStrongObjectPtr<ACameraActor> KeepCamera(Camera);
+    return SaveLevelPreview(Bundle.Wav, Map, *Face, *Camera, Error, &Bundle.Clip, nullptr, nullptr, &Bundle, &Variant);
 }
 
 void RefreshPreviewFace()
