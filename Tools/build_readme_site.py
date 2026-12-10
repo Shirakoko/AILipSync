@@ -19,6 +19,7 @@ from markdown_it import MarkdownIt
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "Docs"
 REPOSITORY = "https://github.com/Shirakoko/AILipSync"
+WEB_README_LINK = re.compile(r"^\*\*\[网页版 README\]\(https://[^()\s]+\)\*\*$", re.MULTILINE)
 VIDEO_OPEN = re.compile(r'<video\b[^>]*\bsrc="([^"]+)"[^>]*>')
 VIDEO_BLOCK = re.compile(VIDEO_OPEN.pattern + r'</video>\s*')
 
@@ -102,6 +103,8 @@ def video_open(value, assets):
 
 
 def render(readme):
+    # The repository README links to the site; the published page links back.
+    readme = WEB_README_LINK.sub(f"**[GitHub 仓库]({REPOSITORY})**", readme, count=1)
     md = MarkdownIt("gfm-like", {"linkify": False})
     env = {}
     tokens = md.parse(readme, env)
