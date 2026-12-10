@@ -1,8 +1,8 @@
-# AI Lip Sync · Unreal Engine 5.5
+# AI Lip Sync：基于 NVIDIA Audio2Face-3D Claire 的 MetaHuman 口型生成
 
 **[网页版 README](https://ailipsync-shirakoko.vercel.app/)**
 
-将配音烘焙为 UE 角色面部动画，适用于剧情对白、NPC 语音和过场动画。模型推理在编辑器内本地运行，游戏端直接播放烘焙后的动画资产。
+在 UE 5.5 中将配音烘焙为 MetaHuman 或自定义角色的面部动画，适用于剧情对白、NPC 语音和过场动画。模型推理在编辑器内本地运行，游戏端直接播放烘焙后的动画资产。
 
 ## 快速开始
 
@@ -102,10 +102,28 @@ CLI 输出 **60 fps 曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` 定�
 将 [AILipSyncPlugin](Plugins/AILipSyncPlugin/) 复制到目标 UE 5.5 项目的 `Plugins/`，启用并编译。
 
 - **52 个 Morph Target 与 ARKit 通道逐一同名**：选择 **骨骼网格体**。
-- **自定义通道名称或仅映射部分通道**：创建 **面部映射资产**（`AILipSyncRigMap`），设置 **Target Mesh** 和 **Channels**。
+- **自定义通道名称或仅映射部分通道**：创建 **面部映射资产**（`AILipSyncRigMap`），设置 **Target Mesh** 和 **Channels**。不需要补齐 52 个 Morph Target，见[非 MetaHuman 接入示例](#非-metahuman-接入示例morphismo)。
 - **MetaHuman**：在面部映射资产中指定面部网格，将 **Face Pose Asset** 设为与网格使用同一 Skeleton 的 `mh_arkit_mapping_pose`，**Channels** 可留空。
 
 已有 ARKit 52 JSON 时，在内容浏览器中右键单击网格体或映射资产，选择 **AI Lip Sync → Import ARKit 52 Curves…** 直接烘焙。普通话对白的质检流程见[中文口型质检手册](Tools/LipSyncQA/README.md)。
+
+### 非 MetaHuman 接入示例：Morphismo
+
+**不用补齐 52 个 Morph Target，也不用为每个角色写代码。**
+
+Morphismo 有 **65 个自定义 Morph Target**，与 ARKit 52 无同名目标。复用 Taro/Ada 的同一份 JSON，手工映射以下三条，即可在 UE 播放时驱动形变。演示只验证部分映射，不代表完整口型。
+
+| ARKit 通道 | Morphismo 形变 |
+| --- | --- |
+| `jawOpen` | `Jaw_Rotate_D` |
+| `mouthFunnel` | `Mouth_Pucker_Open`（近似） |
+| `mouthPucker` | `Mouth_Pucker` |
+
+[打开 Morphismo 三通道驱动演示 MP4](Docs/videos/morphismo-partial-remap.mp4)
+
+<video controls playsinline preload="none" width="768" src="./Docs/videos/morphismo-partial-remap.mp4"></video>
+
+角色：Pixol3d 的 [Morphismo Free Character](https://www.fab.com/listings/9cf1f58f-e0ad-4010-978f-afa53fdc1ae9)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），转为 FBX 后在 UE 中以灰模拍摄。音轨同下方 Taro/Ada 案例。
 
 ## 跨角色重映射案例：Taro & Ada
 

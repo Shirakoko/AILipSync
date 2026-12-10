@@ -29,7 +29,7 @@ PAGE = """<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI Lip Sync · Unreal Engine 5.5</title>
+  <title>AI Lip Sync：基于 NVIDIA Audio2Face-3D Claire 的 MetaHuman 口型生成</title>
   <style>
     :root {
       color-scheme: light dark;
