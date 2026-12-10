@@ -37,8 +37,6 @@ namespace AILipSync
         FString& Error, const FInferenceParameters* Parameters, USoundWave* SourceAudio = nullptr);
     bool OpenQaPreview(const FString& ReportPath, UAILipSyncRigMap* RigMap, USkeletalMesh& Mesh,
         FQaBundle& Bundle, FString& Error);
-    ULevelSequence* BuildOpenLevelPreview(const FString& Wav, const FInferenceParameters* Parameters, FString& Error,
-        USoundWave* SourceAudio = nullptr);
     ULevelSequence* BuildOpenLevelQaPreview(const FString& ReportPath, FQaBundle& Bundle, FString& Error);
     bool ExportOpenLevelClosureQa(const FString& ReportPath, FString& Error);
     ULevelSequence* BuildOpenLevelClosureQaPreview(const FString& ReportPath, const FString& Variant, FString& Error);

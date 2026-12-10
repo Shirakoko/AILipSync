@@ -53,7 +53,7 @@ Claire v2.3.1 还是原有的音频到表情模型。这里新增的是台词与
 
 - `manifest.json` 记录 8 条校准、16 条留出及其来源；`checklist.json` 只列时间窗口，不含曲线分数或告警。把清单另存为 `labels.json` 后对照角色画面标注：`ok` 有可见闭合、`miss` 窗口内始终有清晰唇缝、`uncertain` 是视角/时间证据不足。不要用告警本身当标签。
 - 先标校准集，再运行 `calibrate --labels <labels.json> --output <settings.json>`，按校准集 F0.5 选规则，若缺少任一标签类别则保留默认规则。冻结参数后用 `score --settings <settings.json>` 重算报告，不重跑模型。最后复核留出集，用 `summary --labels <labels.json>` 统计 TP、FP、FN、TN、无法判定、待标注和不确定；无有效分母时指标为 `null`。
-- `ue_capture_review.py` 可按盲审清单导出静帧，用来和音画预览复核。先用 `AILipSync.Integration.QaPreview` 加 `-AILipSyncTestQaDir=<bundles>` 烘焙测试序列（UE 启动时不要禁用音频，否则 Sound Wave 导入会触发引擎断言）。关卡里要有角色和摄像机；本仓库用 `L_LipSyncDemo`。然后用 UE 的 `-EnablePlugins=SequencerScripting -RenderOffscreen -ExecutePythonScript=<该脚本绝对路径>` 打开该关卡。脚本只按对齐窗口取帧，将结果写入 `Saved/AILipSync/QA/review_frames`。可用 `uv run --with pillow python Tools/LipSyncQA/audit_sheets.py --work Saved/AILipSync/QA --split calibration` 把静帧排成复核图，也可以直接在 UE 按清单逐条复核。
+- 可直接在 UE Sequencer 中按清单逐条复核。若需要静帧，先用 `AILipSync.Integration.QaPreview` 加 `-AILipSyncTestQaDir=<bundles>` 烘焙测试序列（UE 启动时不要禁用音频，否则 Sound Wave 导入会触发引擎断言）。确保环境变量 `AILIPSYNC_CLOSURE_CAPTURE` 未设置，再用 `-EnablePlugins=SequencerScripting -RenderOffscreen -ExecutePythonScript=<ue_capture_review.py 的绝对路径>` 打开有角色和摄像机的关卡（例如 `L_LipSyncDemo`）。脚本按对齐窗口取帧，写入 `Saved/AILipSync/QA/review_frames`。
 
 Python 快速回归：`python -m unittest discover -s Tools/LipSyncQA -v`。UE 核心回归：`Automation RunTests AILipSync.Core`。另可使用 `-AILipSyncTestQa=<一份报告路径>` 验证实际资产、音轨和标记。
 

@@ -12,10 +12,11 @@ import unreal
 
 work = Path(os.environ.get("AILIPSYNC_QA_WORK") or (
     Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir())) / "AILipSync/QA"))
-closure_capture = os.environ.get("AILIPSYNC_CLOSURE_CAPTURE")
-video_mode = closure_capture == "video"
-closure_mode = closure_capture in ("1", "video")
-if closure_mode:
+capture_mode = os.environ.get("AILIPSYNC_CLOSURE_CAPTURE")
+if capture_mode and capture_mode != "video":
+    raise ValueError("Unset AILIPSYNC_CLOSURE_CAPTURE for review stills, or set it to 'video'.")
+video_mode = capture_mode == "video"
+if video_mode:
     report = "closure_summary.json" if (work / "closure_summary.json").is_file() else "closure_apply_summary.json"
     summary = json.loads((work / report).read_text(encoding="utf-8"))
     result = json.loads((work / "closure_preview_result.json").read_text(encoding="utf-8"))
@@ -29,29 +30,23 @@ if closure_mode:
                 or not all(sample[v].startswith("/Game/AILipSync/Generated/ClosurePilot/") for v in variants)):
             raise RuntimeError("Missing or unverified closure preview variants.")
     # Warm each sequence before recording its first frame, so the body pose and materials settle.
-    if video_mode:
-        video_clips = []
-        for item in examples:
-            baseline = json.loads((work / "bundles" / item["sample_id"] / "native_original.json").read_text(encoding="utf-8"))
-            if item["fps"] != 60 or baseline["fps"] != 60:
-                raise RuntimeError("Video capture needs 60 fps source curves.")
-            # Sample at 30 fps, with parity chosen to retain the exact closure frame.
-            center = item["closure"]
-            start = max(center % 2, center - 36)
-            end = min(len(baseline["frames"]), center + 48)
-            count = (end - start) // 2
-            if not 0 <= start <= center < start + 2 * count:
-                raise RuntimeError("Video excerpt does not include the closure frame.")
-            video_clips.append({**item, "start": start, "count": count})
-        jobs = iter((clip["sample_id"], variant, frame, 60, save)
-                    for clip in video_clips for variant in variants
-                    for frame, save in [(max(0, clip["start"] - 1), False),
-                                        *((clip["start"] + 2 * i, True) for i in range(clip["count"]))])
-    else:
-        jobs = iter((item["sample_id"], variant, frame, item["fps"], save)
-                    for item in examples for variant in variants
-                    for frame, save in ((item["closure"] - 1 if item["closure"] else 1, False),
-                                        (item["closure"], True), (item["release"], True)) if frame is not None)
+    video_clips = []
+    for item in examples:
+        baseline = json.loads((work / "bundles" / item["sample_id"] / "native_original.json").read_text(encoding="utf-8"))
+        if item["fps"] != 60 or baseline["fps"] != 60:
+            raise RuntimeError("Video capture needs 60 fps source curves.")
+        # Sample at 30 fps, with parity chosen to retain the exact closure frame.
+        center = item["closure"]
+        start = max(center % 2, center - 36)
+        end = min(len(baseline["frames"]), center + 48)
+        count = (end - start) // 2
+        if not 0 <= start <= center < start + 2 * count:
+            raise RuntimeError("Video excerpt does not include the closure frame.")
+        video_clips.append({**item, "start": start, "count": count})
+    jobs = iter((clip["sample_id"], variant, frame, 60, save)
+                for clip in video_clips for variant in variants
+                for frame, save in [(max(0, clip["start"] - 1), False),
+                                    *((clip["start"] + 2 * i, True) for i in range(clip["count"]))])
 else:
     checklist = json.loads((work / "checklist.json").read_text(encoding="utf-8"))
     assets = unreal.EditorAssetLibrary.list_assets("/Game/AILipSync/Generated/QA",
@@ -78,7 +73,7 @@ if not cameras:
 if not cameras:
     raise RuntimeError("The open level has no camera.")
 camera = cameras[0]
-captures = work / ("closure_video_frames" if video_mode else "closure_frames" if closure_mode else "review_frames")
+captures = work / ("closure_video_frames" if video_mode else "review_frames")
 captures.mkdir(exist_ok=not video_mode)
 
 target = unreal.RenderingLibrary.create_render_target2d(world, 640, 360, unreal.TextureRenderTargetFormat.RTF_RGBA8)
@@ -91,7 +86,7 @@ capture.set_editor_property("capture_source", unreal.SceneCaptureSource.SCS_FINA
 capture.set_editor_property("capture_every_frame", False)
 capture.set_editor_property("capture_on_movement", False)
 state = {"phase": "seek", "sample": None, "file": None, "count": 0, "wait": 0, "prime_capture": False,
-         "settle_until": time.monotonic() + 6.0 if closure_mode else 0,
+         "settle_until": time.monotonic() + 6.0 if video_mode else 0,
          "deadline": time.monotonic() + 600}
 
 
@@ -183,8 +178,8 @@ def tick(_delta):
             state["file"] = None
         state["phase"] = "capture"
         state["prime_capture"] = switching
-        state["wait"] = 4 if switching else (3 if closure_mode and not video_mode else 1)
-        state["settle_until"] = time.monotonic() + (1.5 if closure_mode else 0.6) if switching else 0
+        state["wait"] = 4 if switching else 1
+        state["settle_until"] = time.monotonic() + (1.5 if video_mode else 0.6) if switching else 0
     except Exception as exc:
         unreal.log_error(f"AILipSync QA: {exc}")
         finish()

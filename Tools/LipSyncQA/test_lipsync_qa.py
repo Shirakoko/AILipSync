@@ -22,14 +22,14 @@ class ClosureTest(unittest.TestCase):
         self.assertLessEqual(event["window_s"][0], event["anchor_s"])
         self.assertLessEqual(event["anchor_s"], event["window_s"][1])
 
-    def test_a_closing_frame_disarms_alert(self):
-        self.clip["frames"][9][0] = 0.7
-        self.assertEqual(self.classify()["status"], "clear")
-
-    def test_closed_jaw_is_not_a_missed_closure(self):
-        for frame in self.clip["frames"]:
-            frame[1] = 0.04
-        self.assertEqual(self.classify()["status"], "clear")
+    def test_closure_evidence_disarms_alert(self):
+        for evidence, frames in (
+            ("one closing frame", [[0.7 if i == 9 else 0.05, 0.4] for i in range(20)]),
+            ("closed jaw", [[0.05, 0.04] for _ in range(20)]),
+        ):
+            with self.subTest(evidence=evidence):
+                self.clip["frames"] = frames
+                self.assertEqual(self.classify()["status"], "clear")
 
     def test_unavailable_windows_are_unassessed(self):
         self.clip["frames"] = self.clip["frames"][:8]

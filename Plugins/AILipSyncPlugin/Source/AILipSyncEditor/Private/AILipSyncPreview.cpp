@@ -541,22 +541,6 @@ bool OpenQaPreview(const FString& ReportPath, UAILipSyncRigMap* RigMap, USkeleta
     return false;
 }
 
-ULevelSequence* BuildOpenLevelPreview(const FString& Wav, const FInferenceParameters* Parameters, FString& Error,
-    USoundWave* SourceAudio)
-{
-    USkeletalMeshComponent* Face = nullptr;
-    UAILipSyncRigMap* Map = nullptr;
-    ACameraActor* Camera = nullptr;
-    if (!ResolveOpenLevel(Face, Map, Camera, Error))
-    {
-        return nullptr;
-    }
-    TStrongObjectPtr<UAILipSyncRigMap> KeepMap(Map);
-    TStrongObjectPtr<USkeletalMeshComponent> KeepFace(Face);
-    TStrongObjectPtr<ACameraActor> KeepCamera(Camera);
-    return SaveLevelPreview(Wav, Map, *Face, *Camera, Error, nullptr, Parameters, SourceAudio, nullptr);
-}
-
 ULevelSequence* BuildOpenLevelQaPreview(const FString& ReportPath, FQaBundle& Bundle, FString& Error)
 {
     USkeletalMeshComponent* Face = nullptr;

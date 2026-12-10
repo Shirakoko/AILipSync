@@ -48,7 +48,7 @@ UE 自定义安装路径用 `-Engine`；MFA 不在 PATH 时用 `-Mfa` 指定可�
 
 输入、逐帧数据和 UE 对照资产只在本机处理，运行目录和对照资产目录已配置 Git 忽略。公开语料训练的权重可以单独随仓库分发，保留来源和许可信息；模拟标签的试训权重不用于生产。
 
-## 导出对比图和视频
+## 导出对比视频
 
 准备含 `comparison_frames` 和 `closure_preview_result.json` 的 60 fps QA 批次。关闭同一项目的编辑器实例，在项目根目录运行以下命令；将 `$work` 改为目标批次。逐帧文件写入该批次新建的 `closure_video_frames`；完成后生成 `manifest.json`。
 
@@ -65,4 +65,4 @@ uv run --with pillow --with imageio-ffmpeg python Tools/LipSyncQA/closure_video.
 
 每组选中的预览样本各导出一个独立的 `taro-closure-01.mp4`、`taro-closure-02.mp4` 等（最多五组），仅以 0.5 倍速播放，三栏共用同一音轨。目标目录不能包含同名文件。发布视频前需确认配音授权；仓库示例仅包含 FLEURS 公开录音片段。
 
-只需对比图时，将上面的 `AILIPSYNC_CLOSURE_CAPTURE` 设为 `1`，运行 UE 截取闭唇帧和窗外对照帧，再用 `uv run --with pillow python Tools/LipSyncQA/closure_comparison.py --work $work --output "$work/closure-comparison.png"` 拼图。
+如需逐帧对照，在 Sequencer 中按报告的 `comparison_frames` 定位闭唇帧和窗外对照帧。

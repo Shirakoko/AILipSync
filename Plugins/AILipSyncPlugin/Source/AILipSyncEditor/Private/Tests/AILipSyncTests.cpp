@@ -30,11 +30,9 @@
 #include "MovieSceneSection.h"
 #include "ObjectTools.h"
 #include "ReferenceSkeleton.h"
-#include "Sections/MovieSceneSkeletalAnimationSection.h"
 #include "Sound/SoundWave.h"
 #include "Tracks/MovieSceneAudioTrack.h"
 #include "Tracks/MovieSceneSkeletalAnimationTrack.h"
-#include "UObject/MetaData.h"
 
 using namespace AILipSync;
 
@@ -336,96 +334,7 @@ bool FAILipSyncOfflineTest::RunTest(const FString& Parameters)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAILipSyncProductionPreviewTest, "AILipSync.Integration.DemoAssets",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-bool FAILipSyncProductionPreviewTest::RunTest(const FString& Unused)
-{
-    FString Wav;
-    if (!FParse::Param(FCommandLine::Get(), TEXT("AILipSyncTestDemoAssets")) ||
-        !FParse::Value(FCommandLine::Get(), TEXT("AILipSyncTestWav="), Wav))
-    {
-        AddInfo(TEXT("Skipped asset-writing smoke test. Open a level with one Face component and a camera, then pass -AILipSyncTestDemoAssets and -AILipSyncTestWav."));
-        return true;
-    }
-
-    FInferenceParameters Options;
-    FString Error;
-    if (!DescribeBackend(Options, Error))
-    {
-        AddError(Error);
-        return false;
-    }
-    const auto GetFaceAnimation = [](ULevelSequence& Preview) -> UAnimSequence*
-    {
-        for (const FMovieSceneBinding& Binding : Preview.GetMovieScene()->GetBindings())
-        {
-            if (const auto* Track = Preview.GetMovieScene()->FindTrack<UMovieSceneSkeletalAnimationTrack>(Binding.GetObjectGuid()))
-            {
-                if (Track->GetAllSections().Num() == 1)
-                {
-                    const auto* Section = Cast<UMovieSceneSkeletalAnimationSection>(Track->GetAllSections()[0]);
-                    return Section ? Cast<UAnimSequence>(Section->Params.Animation) : nullptr;
-                }
-            }
-        }
-        return nullptr;
-    };
-
-    ULevelSequence* Baseline = BuildOpenLevelPreview(Wav, &Options, Error);
-    if (!TestNotNull(TEXT("Build and save default Taro preview"), Baseline))
-    {
-        AddError(Error);
-        return false;
-    }
-    auto* Joy = Options.Emotions.FindByPredicate([](const FInferenceParameter& It) { return It.Name == TEXT("joy"); });
-    if (!TestNotNull(TEXT("Resolve Claire's native joy input"), Joy))
-    {
-        return false;
-    }
-    Joy->Value = 0.8f;
-    ULevelSequence* Emoted = BuildOpenLevelPreview(Wav, &Options, Error);
-    if (!TestNotNull(TEXT("Build and save joy Taro preview"), Emoted))
-    {
-        AddError(Error);
-        return false;
-    }
-    UAnimSequence* DefaultFace = GetFaceAnimation(*Baseline);
-    UAnimSequence* JoyFace = GetFaceAnimation(*Emoted);
-    if (!TestNotNull(TEXT("Default animation binding"), DefaultFace) || !TestNotNull(TEXT("Joy animation binding"), JoyFace))
-    {
-        return false;
-    }
-    TestNotEqual(TEXT("A new sequence is saved without replacing the previous preview"), Emoted->GetPathName(), Baseline->GetPathName());
-    TestEqual(TEXT("Same length after emotion change"), JoyFace->GetPlayLength(), DefaultFace->GetPlayLength());
-    for (UObject* Asset : {static_cast<UObject*>(Baseline), static_cast<UObject*>(Emoted), static_cast<UObject*>(JoyFace)})
-    {
-        TestTrue(TEXT("Generated package exists on disk"), FPackageName::DoesPackageExist(Asset->GetOutermost()->GetName()));
-    }
-    UMetaData* Meta = JoyFace->GetOutermost()->GetMetaData();
-    TestTrue(TEXT("Audio fingerprint recorded"), !FString(Meta->GetValue(JoyFace, TEXT("AILipSync.AudioMD5"))).IsEmpty());
-    TestEqual(TEXT("Actual model and parameter snapshot recorded"),
-        FString(Meta->GetValue(JoyFace, TEXT("AILipSync.Parameters"))), Options.ToJson());
-
-    const auto& DefaultCurves = DefaultFace->GetDataModel()->GetFloatCurves();
-    const auto& JoyCurves = JoyFace->GetDataModel()->GetFloatCurves();
-    if (!TestEqual(TEXT("Same RigLogic channel count"), JoyCurves.Num(), DefaultCurves.Num()))
-    {
-        return false;
-    }
-    float Difference = 0.f;
-    for (int32 CurveIndex = 0; CurveIndex < JoyCurves.Num(); ++CurveIndex)
-    {
-        for (int32 Sample = 0; Sample <= 60; ++Sample)
-        {
-            const float Time = JoyFace->GetPlayLength() * Sample / 60.f;
-            Difference = FMath::Max(Difference, FMath::Abs(JoyCurves[CurveIndex].FloatCurve.Eval(Time) -
-                DefaultCurves[CurveIndex].FloatCurve.Eval(Time)));
-        }
-    }
-    TestTrue(TEXT("Native emotion survives conversion to Taro's RigLogic curves"), Difference > 0.01f);
-    return true;
-}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAILipSyncQaBundleTest, "AILipSync.Core.QaBundle",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
