@@ -105,6 +105,8 @@ CLI 输出 **60 fps 曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` 定�
 - **自定义通道名称或仅映射部分通道**：创建 **面部映射资产**（`AILipSyncRigMap`），设置 **Target Mesh** 和 **Channels**。不需要补齐 52 个 Morph Target，见[非 MetaHuman 接入示例](#非-metahuman-接入示例morphismo)。
 - **MetaHuman**：在面部映射资产中指定面部网格，将 **Face Pose Asset** 设为与网格使用同一 Skeleton 的 `mh_arkit_mapping_pose`，**Channels** 可留空。
 
+![ARKit 52 的三种角色映射路径及 UE 中的面部映射资产配置示例](Docs/images/arkit52-mapping.svg)
+
 已有 ARKit 52 JSON 时，在内容浏览器中右键单击网格体或映射资产，选择 **AI Lip Sync → Import ARKit 52 Curves…** 直接烘焙。普通话对白的质检流程见[中文口型质检手册](Tools/LipSyncQA/README.md)。
 
 ### 非 MetaHuman 接入示例：Morphismo
