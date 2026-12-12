@@ -50,6 +50,9 @@
 <h1 id="ai-lip-sync基于-nvidia-audio2face-3d-claire-的-metahuman-口型生成">AI Lip Sync：基于 NVIDIA Audio2Face-3D Claire 的 MetaHuman 口型生成</h1>
 <p><strong><a href="https://github.com/Shirakoko/AILipSync">GitHub 仓库</a></strong></p>
 <p>在 UE 5.5 中将配音烘焙为 MetaHuman 或自定义角色的面部动画，适用于剧情对白、NPC 语音和过场动画。模型推理在编辑器内本地运行，游戏端直接播放烘焙后的动画资产。</p>
+<h2 id="实际项目效果">实际项目效果</h2>
+<p>这段录屏展示了 AI Lip Sync 在实际项目中的口型动画效果。<a href="videos/project-lipsync-demo.mp4">打开演示视频（MP4）</a></p>
+<p><video controls playsinline preload="none" width="768" height="332" src="videos/project-lipsync-demo.mp4"></video></p>
 <h2 id="快速开始">快速开始</h2>
 <ol>
 <li>
@@ -153,6 +156,7 @@ cmake --build ThirdParty/RunnerBuild --config Release
 <li><strong>自定义通道名称或仅映射部分通道</strong>：创建 <strong>面部映射资产</strong>（<code>AILipSyncRigMap</code>），设置 <strong>Target Mesh</strong> 和 <strong>Channels</strong>。不需要补齐 52 个 Morph Target，见<a href="#%E9%9D%9E-metahuman-%E6%8E%A5%E5%85%A5%E7%A4%BA%E4%BE%8Bmorphismo">非 MetaHuman 接入示例</a>。</li>
 <li><strong>MetaHuman</strong>：在面部映射资产中指定面部网格，将 <strong>Face Pose Asset</strong> 设为与网格使用同一 Skeleton 的 <code>mh_arkit_mapping_pose</code>，<strong>Channels</strong> 可留空。</li>
 </ul>
+<p><img src="images/arkit52-mapping.svg" alt="ARKit 52 的三种角色映射路径及 UE 中的面部映射资产配置示例" /></p>
 <p>已有 ARKit 52 JSON 时，在内容浏览器中右键单击网格体或映射资产，选择 <strong>AI Lip Sync → Import ARKit 52 Curves…</strong> 直接烘焙。普通话对白的质检流程见<a href="https://github.com/Shirakoko/AILipSync/blob/main/Tools/LipSyncQA/README.md">中文口型质检手册</a>。</p>
 <h3 id="非-metahuman-接入示例morphismo">非 MetaHuman 接入示例：Morphismo</h3>
 <p><strong>不用补齐 52 个 Morph Target，也不用为每个角色写代码。</strong></p>

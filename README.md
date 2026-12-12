@@ -4,6 +4,12 @@
 
 在 UE 5.5 中将配音烘焙为 MetaHuman 或自定义角色的面部动画，适用于剧情对白、NPC 语音和过场动画。模型推理在编辑器内本地运行，游戏端直接播放烘焙后的动画资产。
 
+## 实际项目效果
+
+这段录屏展示了 AI Lip Sync 在实际项目中的口型动画效果。[打开演示视频（MP4）](Docs/videos/project-lipsync-demo.mp4)
+
+<video controls playsinline preload="none" width="768" src="./Docs/videos/project-lipsync-demo.mp4"></video>
+
 ## 快速开始
 
 1. **播放预烘焙样例。** 在装有 UE 5.5 的 Windows 上运行 `OpenDemo.cmd`，打开 `L_LipSyncDemo`。自定义 UE 安装路径可通过 `UE55_ROOT` 指定。首次启动若提示编译模块，安装 Visual Studio 2022 的 C++ 游戏开发工具链（可导入 [`.vsconfig`](.vsconfig)）。在内容浏览器的 `AILipSync/Demo/Sample` 中打开 `LS_Starter`，在 Sequencer 中播放。
