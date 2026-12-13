@@ -154,7 +154,8 @@ bool ResolveRig(USkeletalMesh& Mesh, const UAILipSyncRigMap* Map, TArray<FBindin
     for (int32 Index = 0; Index < ChannelCount; ++Index)
     {
         const FName Source(*Channels()[Index]);
-        const FAILipSyncCurveBinding Direct{Source, EAILipSyncCurveKind::MorphTarget, 1.0f};
+        const FAILipSyncCurveBinding Direct{
+            .Kind = EAILipSyncCurveKind::MorphTarget, .TargetCurve = Source, .Gain = 1.0f};
         const FAILipSyncCurveBinding* Destination = Map ? Map->Channels.Find(Source) : &Direct;
         if (!Destination)
         {

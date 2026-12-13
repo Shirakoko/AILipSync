@@ -3,6 +3,7 @@
 #include "AILipSyncInferencePanel.h"
 #include "AILipSyncMenus.h"
 #include "AILipSyncPreview.h"
+#include "AILipSyncRigMapCustomization.h"
 #include "Animation/AnimSequence.h"
 #include "ContentBrowserMenuContexts.h"
 #include "Containers/Ticker.h"
@@ -104,6 +105,7 @@ public:
     virtual void StartupModule() override
     {
         AILipSync::RegisterInferencePanel();
+        AILipSync::RegisterRigMapCustomization();
         UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FAILipSyncEditorModule::RegisterMenus));
         OpenPanelCommand = IConsoleManager::Get().RegisterConsoleCommand(TEXT("AILipSync.OpenPanel"),
             TEXT("Open the AI Lip Sync generation panel."),
@@ -117,6 +119,7 @@ public:
 
     virtual void ShutdownModule() override
     {
+        AILipSync::UnregisterRigMapCustomization();
         AILipSync::UnregisterInferencePanel();
         UToolMenus::UnRegisterStartupCallback(this);
         UToolMenus::UnregisterOwner(this);

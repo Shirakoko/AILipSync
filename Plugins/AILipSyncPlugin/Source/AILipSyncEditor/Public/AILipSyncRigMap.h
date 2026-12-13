@@ -20,10 +20,11 @@ struct FAILipSyncCurveBinding
     GENERATED_BODY()
 
     UPROPERTY(EditAnywhere, Category = "Mapping")
-    FName TargetCurve;
-
-    UPROPERTY(EditAnywhere, Category = "Mapping")
     EAILipSyncCurveKind Kind = EAILipSyncCurveKind::MorphTarget;
+
+    /** Morph target on Target Mesh, or an animation curve on its Skeleton, depending on Kind. */
+    UPROPERTY(EditAnywhere, Category = "Mapping")
+    FName TargetCurve;
 
     UPROPERTY(EditAnywhere, Category = "Mapping", meta = (ClampMin = "0.0"))
     float Gain = 1.0f;
@@ -43,7 +44,16 @@ public:
     UPROPERTY(EditAnywhere, Category = "Mapping")
     TSoftObjectPtr<UPoseAsset> FacePoseAsset;
 
-    /** Direct mode only: keys are ARKit channel names. Unlisted channels are deliberately omitted. */
-    UPROPERTY(EditAnywhere, Category = "Mapping", meta = (EditCondition = "FacePoseAsset == nullptr"))
+    /** Direct mode only. Each key is one of Claire's 52 ARKit channels. Unlisted channels are omitted. */
+    UPROPERTY(EditAnywhere, Category = "Mapping", meta = (GetKeyOptions = "GetChannelOptions", EditCondition = "FacePoseAsset == nullptr"))
     TMap<FName, FAILipSyncCurveBinding> Channels;
+
+    UFUNCTION()
+    TArray<FString> GetChannelOptions() const;
 };
+
+namespace AILipSync
+{
+    /** Morph targets on the mesh, or animation curves on its Skeleton. */
+    AILIPSYNCEDITOR_API void CollectRigTargetNames(const USkeletalMesh* Mesh, EAILipSyncCurveKind Kind, TArray<FName>& OutNames);
+}

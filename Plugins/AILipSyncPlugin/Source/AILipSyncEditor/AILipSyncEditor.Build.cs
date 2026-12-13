@@ -10,7 +10,7 @@ public class AILipSyncEditor : ModuleRules
             "AssetRegistry", "AssetTools", "AudioEditor", "AudioPlatformConfiguration", "ContentBrowser", "DesktopPlatform",
             "DeveloperSettings", "InputCore", "Json", "LevelEditor", "LevelSequence",
             "LevelSequenceEditor", "MovieScene", "MovieSceneTracks", "PropertyEditor", "Settings",
-            "Slate", "SlateCore", "ToolMenus", "UnrealEd"
+            "Slate", "SlateCore", "ToolMenus", "ToolWidgets", "UnrealEd"
         });
     }
 }

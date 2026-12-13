@@ -111,10 +111,32 @@ bool FAILipSyncClipBakeTest::RunTest(const FString& Parameters)
     const FName Target(TEXT("FaceJaw"));
     Skeleton->AddCurveMetaData(Target, false);
     UAILipSyncRigMap* Map = NewObject<UAILipSyncRigMap>();
-    Map->Channels.Add(TEXT("jawOpen"), {Target, EAILipSyncCurveKind::AnimationCurve, 2.0f});
+    Map->Channels.Add(TEXT("jawOpen"), FAILipSyncCurveBinding{
+        .Kind = EAILipSyncCurveKind::AnimationCurve, .TargetCurve = Target, .Gain = 2.0f});
+    const TArray<FString> Listed = Map->GetChannelOptions();
+    Map->Channels.Add(TEXT("jawGap"), FAILipSyncCurveBinding{});
+    const TArray<FString> WithUnknown = Map->GetChannelOptions();
+    Map->Channels.Remove(TEXT("jawGap"));
+    TArray<FName> CurveNames;
+    TArray<FName> MorphNames;
+    TArray<FName> MissingMesh;
+    CollectRigTargetNames(Mesh, EAILipSyncCurveKind::AnimationCurve, CurveNames);
+    CollectRigTargetNames(Mesh, EAILipSyncCurveKind::MorphTarget, MorphNames);
+    CollectRigTargetNames(nullptr, EAILipSyncCurveKind::MorphTarget, MissingMesh);
+    if (!TestEqual(TEXT("Channel dropdown lists the Claire channels"), Listed.Num(), ChannelCount) ||
+        !TestTrue(TEXT("Channel dropdown includes jawOpen"), Listed.Contains(TEXT("jawOpen"))) ||
+        !TestFalse(TEXT("Unused unknown names stay out of the channel dropdown"), Listed.Contains(TEXT("jawGap"))) ||
+        !TestTrue(TEXT("Channel dropdown keeps a saved name outside the 52"), WithUnknown.Contains(TEXT("jawGap"))) ||
+        !TestTrue(TEXT("Animation curve dropdown reads skeleton curves"), CurveNames.Contains(Target)) ||
+        !TestTrue(TEXT("Morph target dropdown is empty without morphs"), MorphNames.IsEmpty()) ||
+        !TestTrue(TEXT("Target dropdown needs a mesh"), MissingMesh.IsEmpty()))
+    {
+        return false;
+    }
     TArray<FBinding> Bindings;
     TestFalse(TEXT("Direct rig rejects missing morph targets"), ResolveRig(*Mesh, nullptr, Bindings, Error));
-    Map->Channels.Add(TEXT("mouthClose"), {Target, EAILipSyncCurveKind::AnimationCurve, 1.0f});
+    Map->Channels.Add(TEXT("mouthClose"), FAILipSyncCurveBinding{
+        .Kind = EAILipSyncCurveKind::AnimationCurve, .TargetCurve = Target, .Gain = 1.0f});
     TestFalse(TEXT("Explicit rig rejects duplicate destinations"), ResolveRig(*Mesh, Map, Bindings, Error));
     Map->Channels.Remove(TEXT("mouthClose"));
     if (!TestTrue(TEXT("Resolve the named skeleton curve"), ResolveRig(*Mesh, Map, Bindings, Error)))
@@ -178,7 +200,8 @@ bool FAILipSyncMetaHumanPreviewTest::RunTest(const FString& Parameters)
         ARKitIndices.Add(ARKitIndex);
         PoseSource.Frames[Index + 1][ARKitIndex] = 1.0f;
         Speech.Frames[Index + 1][ARKitIndex] = 0.75f;
-        Bindings.Add({ARKitIndex, {Controls[Index], EAILipSyncCurveKind::AnimationCurve, 1.0f}});
+        Bindings.Add({ARKitIndex, FAILipSyncCurveBinding{
+            .Kind = EAILipSyncCurveKind::AnimationCurve, .TargetCurve = Controls[Index], .Gain = 1.0f}});
     }
     // In stock UE 5.5 MetaHuman, MouthClose is not a named pose.
     PoseNames[2] = TEXT("LipReference");
@@ -186,7 +209,8 @@ bool FAILipSyncMetaHumanPreviewTest::RunTest(const FString& Parameters)
         TEXT("CTRL_expressions_mouthLipsTogetherDL"), TEXT("CTRL_expressions_mouthLipsTogetherDR")};
     for (FName Control : ExtraLipControls)
     {
-        Bindings.Add({ARKitIndices[1], {Control, EAILipSyncCurveKind::AnimationCurve, 1.0f}});
+        Bindings.Add({ARKitIndices[1], FAILipSyncCurveBinding{
+            .Kind = EAILipSyncCurveKind::AnimationCurve, .TargetCurve = Control, .Gain = 1.0f}});
     }
     Speech.Frames.Add(PoseSource.Frames[0]);
     Speech.Frames.Add(PoseSource.Frames[0]);
