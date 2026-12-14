@@ -5,6 +5,7 @@
 #include "AILipSyncClosureQa.h"
 #include "AILipSyncQa.h"
 #include "AILipSyncRigMap.h"
+#include "AILipSyncSettings.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/PoseAsset.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -40,6 +41,58 @@
 namespace AILipSync
 {
 DEFINE_LOG_CATEGORY_STATIC(LogAILipSyncPreview, Log, All);
+
+bool ResolveAnimationOutputFolder(FString& OutFolder, FString& Error)
+{
+    const FString Raw = GetDefault<UAILipSyncSettings>()->AnimationSequenceDirectory.Path;
+    FString Path = Raw;
+    Path.TrimStartAndEndInline();
+    Path.ReplaceInline(TEXT("\\"), TEXT("/"));
+    while (Path.Contains(TEXT("//")))
+    {
+        Path.ReplaceInline(TEXT("//"), TEXT("/"));
+    }
+    while (Path.EndsWith(TEXT("/")))
+    {
+        Path.LeftChopInline(1);
+    }
+    if (Path.IsEmpty())
+    {
+        OutFolder = GeneratedFolder;
+        return true;
+    }
+    if (Path.StartsWith(TEXT("/Content/")))
+    {
+        Path = TEXT("/Game/") + Path.Mid(9);
+    }
+    else if (Path.StartsWith(TEXT("Content/")))
+    {
+        Path = TEXT("/Game/") + Path.Mid(8);
+    }
+    else if (Path == TEXT("Game") || Path == TEXT("/Game"))
+    {
+        Path = TEXT("/Game");
+    }
+    else if (Path.StartsWith(TEXT("Game/")))
+    {
+        Path = TEXT("/") + Path;
+    }
+    else if (!Path.StartsWith(TEXT("/")))
+    {
+        Path = TEXT("/Game/") + Path;
+    }
+
+    FText Reason;
+    if (Path != TEXT("/Game") && !FPackageName::IsValidLongPackageName(Path, false, &Reason))
+    {
+        Error = Reason.IsEmpty()
+            ? FString::Printf(TEXT("动画序列目录“%s”无效。请选择 Content 下的文件夹，例如 /Game/AILipSync/Generated。"), *Raw)
+            : FString::Printf(TEXT("动画序列目录“%s”无效：%s"), *Raw, *Reason.ToString());
+        return false;
+    }
+    OutFolder = Path;
+    return true;
+}
 
 namespace
 {
@@ -175,6 +228,11 @@ ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, U
     {
         return nullptr;
     }
+    FString OutputFolder = GeneratedFolder;
+    if (!ClosureVariant && !Qa && !ResolveAnimationOutputFolder(OutputFolder, Error))
+    {
+        return nullptr;
+    }
     FClip Clip;
     const FMD5Hash AudioHash = Parameters ? FMD5Hash::HashFile(*Wav) : FMD5Hash();
     if (Parameters && !AudioHash.IsValid())
@@ -196,7 +254,7 @@ ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, U
         return nullptr;
     }
     const FString Folder = ClosureVariant ? FString(GeneratedFolder) / TEXT("ClosurePilot")
-        : (Qa ? FString(GeneratedFolder) / TEXT("QA") : FString(GeneratedFolder));
+        : (Qa ? FString(GeneratedFolder) / TEXT("QA") : OutputFolder);
     const FString SourceName = SourceAudio ? SourceAudio->GetName() : Wav;
     const FString AssetStem = Qa ? Qa->SampleId : FPaths::GetBaseFilename(SourceName);
     // AssetTools interprets a trailing number as a numeric suffix; corpus IDs can exceed int32.

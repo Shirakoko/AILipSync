@@ -24,6 +24,8 @@ namespace AILipSync
 
     bool DescribeBackend(FInferenceParameters& Parameters, FString& Error);
     bool ParseBackendDescription(const FString& Json, FInferenceParameters& Parameters, FString& Error);
+    /** Download Claire v2.3.1 into Directory and store the resulting model.json in project settings. */
+    bool PrepareClaireModel(const FString& Directory, FString& Message, bool& bEngineReady);
     bool RunBackend(const FString& AudioPath, FClip& Clip, FString& Error,
         const FInferenceParameters* Parameters = nullptr, bool* bWasCancelled = nullptr);
 }

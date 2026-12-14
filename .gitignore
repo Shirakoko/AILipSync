@@ -9,6 +9,7 @@
 **/__pycache__/
 /.venv/
 /ThirdParty/
+/Plugins/AILipSyncPlugin/ThirdParty/Win64/*.pdb
 /Content/AILipSync/Demo/Generated/QA/
 /Content/AILipSync/Generated/ClosurePilot/
 /Content/AILipSync/Generated/CrossCharacter/

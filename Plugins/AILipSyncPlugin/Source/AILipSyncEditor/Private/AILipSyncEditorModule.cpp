@@ -42,6 +42,12 @@ void ProcessSelection(FAssetData Asset, bool bInfer)
         FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Error));
         return;
     }
+    FString OutputFolder;
+    if (!AILipSync::ResolveAnimationOutputFolder(OutputFolder, Error))
+    {
+        FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Error));
+        return;
+    }
 
     IDesktopPlatform* Desktop = FDesktopPlatformModule::Get();
     if (!Desktop)
@@ -62,7 +68,7 @@ void ProcessSelection(FAssetData Asset, bool bInfer)
     const bool bLoaded = bInfer ? AILipSync::RunBackend(Files[0], Clip, Error) : AILipSync::LoadClip(Files[0], Clip, Error);
     if (bLoaded)
     {
-        if (UAnimSequence* Sequence = AILipSync::BakeAsset(*Mesh, Map, Clip, Files[0], Error, AILipSync::GeneratedFolder))
+        if (UAnimSequence* Sequence = AILipSync::BakeAsset(*Mesh, Map, Clip, Files[0], Error, OutputFolder))
         {
             TArray<UObject*> Assets{Sequence};
             GEditor->SyncBrowserToObjects(Assets);
@@ -92,7 +98,7 @@ void AILipSync::PopulateAssetMenu(UToolMenu* Menu)
         LOCTEXT("OpenTip", "Open the generation panel with this character mesh or rig map selected."), FSlateIcon(),
         FUIAction(FExecuteAction::CreateLambda([Asset]() { AILipSync::OpenInferencePanel(&Asset); })));
     Section.AddMenuEntry(TEXT("AILipSyncGenerate"), LOCTEXT("Generate", "Quick Generate from WAV (Defaults)…"),
-        LOCTEXT("GenerateTip", "Bake an Animation Sequence with the configured backend defaults, without opening the panel."), FSlateIcon(),
+        LOCTEXT("GenerateTip", "Bake an Animation Sequence into the configured folder, using backend defaults, without opening the panel."), FSlateIcon(),
         FUIAction(FExecuteAction::CreateLambda([Asset]() { ProcessSelection(Asset, true); })));
     Section.AddMenuEntry(TEXT("AILipSyncImport"), LOCTEXT("Import", "Import ARKit 52 Curves…"),
         LOCTEXT("ImportTip", "Bake an existing ARKit 52 JSON clip into an Animation Sequence."), FSlateIcon(),

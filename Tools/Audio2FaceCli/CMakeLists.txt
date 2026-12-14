@@ -13,6 +13,10 @@ foreach(sdk_file include/audio2face/audio2face.h lib/audio2x.lib bin/audio2x.dll
 endforeach()
 
 add_executable(AILipSyncAudio2Face main.cpp)
+# The editor launches this executable from the plugin directory.
+set(AILIPSYNC_RUNNER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../Plugins/AILipSyncPlugin/ThirdParty/Win64")
+set_target_properties(AILipSyncAudio2Face PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<1:${AILIPSYNC_RUNNER_DIR}>")
 target_compile_features(AILipSyncAudio2Face PRIVATE cxx_std_20)
 target_compile_options(AILipSyncAudio2Face PRIVATE /utf-8 /W4)
 target_include_directories(AILipSyncAudio2Face PRIVATE

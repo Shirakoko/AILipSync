@@ -7,7 +7,9 @@
 #include "AILipSyncQa.h"
 #include "AILipSyncSettings.h"
 #include "Animation/AnimSequence.h"
+#include "ContentBrowserModule.h"
 #include "DesktopPlatformModule.h"
+#include "IContentBrowserSingleton.h"
 #include "Editor.h"
 #include "EditorFramework/AssetImportData.h"
 #include "Engine/SkeletalMesh.h"
@@ -27,10 +29,12 @@
 #include "Subsystems/AssetEditorSubsystem.h"
 #include "UObject/MetaData.h"
 #include "UObject/StrongObjectPtr.h"
+#include "UObject/UnrealType.h"
 #include "Widgets/Docking/SDockTab.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SComboButton.h"
 #include "Widgets/Input/SSpinBox.h"
+#include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SExpandableArea.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SSpacer.h"
@@ -78,6 +82,9 @@ struct FPanelState
     bool bHasModel = false;
     bool bTriedModel = false;
     bool bModelReadQueued = false;
+    bool bReloadRequested = false;
+    TWeakPtr<SVerticalBox> ModelControls;
+    FDelegateHandle SettingsChangedHandle;
 
     FString TargetPath(ETargetKind Kind) const
     {
@@ -118,6 +125,23 @@ TWeakPtr<FPanelState> PanelState;
 const void* GetPickerParent(const TWeakPtr<SDockTab>& WeakTab)
 {
     return FSlateApplication::Get().FindBestParentWindowHandleForDialogs(WeakTab.Pin());
+}
+
+FString DefaultModelDirectory()
+{
+    const FString Configured = GetDefault<UAILipSyncSettings>()->Model;
+    if (!Configured.IsEmpty())
+    {
+        const FString Full = FPaths::ConvertRelativePathToFull(FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()), Configured);
+        const FString Folder = FPaths::GetPath(Full);
+        if (FPaths::DirectoryExists(Folder))
+        {
+            return Folder;
+        }
+    }
+    const FString Fallback = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("ThirdParty/Models/Claire"));
+    IFileManager::Get().MakeDirectory(*Fallback, true);
+    return Fallback;
 }
 
 FString GetQaReportDirectory(const FPanelState& State)
@@ -205,16 +229,39 @@ bool GeneratePreview(const FPanelState& State, FText& Status, FString& Error)
     const FAssetData Audio = State.Audio;
     TStrongObjectPtr<USoundWave> Sound(Audio.IsValid() ? Cast<USoundWave>(Audio.GetAsset()) : nullptr);
     FString Wav = State.Wav;
-    if (Audio.IsValid() && (!Sound || !WriteInferenceWav(*Sound, Wav, Error)))
+    bool bDeleteWav = false;
+    bool bConvertedWav = false;
+    if (Audio.IsValid())
     {
-        if (!Sound) { Error = LOCTEXT("MissingSound", "无法加载所选音频资产。").ToString(); }
-        return false;
+        if (!Sound || !WriteInferenceWav(*Sound, Wav, Error))
+        {
+            if (!Sound) { Error = LOCTEXT("MissingSound", "无法加载所选音频资产。").ToString(); }
+            return false;
+        }
+        bDeleteWav = true;
+    }
+    else if (!Wav.IsEmpty())
+    {
+        FString Prepared;
+        if (!PrepareInferenceWavFile(Wav, Prepared, bDeleteWav, Error))
+        {
+            return false;
+        }
+        bConvertedWav = bDeleteWav;
+        Wav = MoveTemp(Prepared);
     }
     ON_SCOPE_EXIT
     {
-        if (Sound)
+        if (bDeleteWav)
         {
             IFileManager::Get().Delete(*Wav, false, false, true);
+        }
+    };
+    const auto NoteConversion = [&]()
+    {
+        if (bConvertedWav)
+        {
+            Status = FText::Format(LOCTEXT("WavConverted", "{0}\n所选 WAV 已自动转为 16 kHz、单声道、16 位 PCM，源文件未修改。"), Status);
         }
     };
     FLevelStage Stage;
@@ -228,13 +275,23 @@ bool GeneratePreview(const FPanelState& State, FText& Status, FString& Error)
     if (StageResult == ELevelStageResult::Ready)
     {
         Status = LOCTEXT("SequenceFinished", "已保存动画和 Level Sequence，并在 Sequencer 中打开音画预览。");
-        return GenerateAndOpenLevelPreview(Wav, Map, *Mesh, Error, &State.Parameters, Sound.Get());
+        const bool bReady = GenerateAndOpenLevelPreview(Wav, Map, *Mesh, Error, &State.Parameters, Sound.Get());
+        if (bReady)
+        {
+            NoteConversion();
+        }
+        return bReady;
     }
 
     const FMD5Hash Hash = FMD5Hash::HashFile(*Wav);
     if (!Hash.IsValid())
     {
         Error = LOCTEXT("UnreadableWav", "无法读取所选 WAV。").ToString();
+        return false;
+    }
+    FString OutputFolder;
+    if (!ResolveAnimationOutputFolder(OutputFolder, Error))
+    {
         return false;
     }
     FClip Clip;
@@ -247,7 +304,7 @@ bool GeneratePreview(const FPanelState& State, FText& Status, FString& Error)
         Error = LOCTEXT("TargetChanged", "推理期间目标或编辑器状态发生变化，未创建动画。").ToString();
         return false;
     }
-    UAnimSequence* Sequence = BakeAsset(*Mesh, Map, Clip, Sound ? Sound->GetName() : Wav, Error, GeneratedFolder);
+    UAnimSequence* Sequence = BakeAsset(*Mesh, Map, Clip, Sound ? Sound->GetName() : Wav, Error, OutputFolder);
     if (!Sequence)
     {
         return false;
@@ -267,7 +324,65 @@ bool GeneratePreview(const FPanelState& State, FText& Status, FString& Error)
         LOCTEXT("AssetFinished", "已打开动画预览。请保存动画及有改动的骨架资产。") :
         LOCTEXT("AssetCreated", "动画已生成。可在内容浏览器中打开预览，确认后请保存。");
     Status = FText::Format(LOCTEXT("AssetWithoutStage", "{0}\n当前关卡里没有匹配的角色和摄像机，因此没有建立 Sequencer。把角色和一台摄像机放进关卡后再生成，即可同步预览音画。"), Saved);
+    NoteConversion();
     return true;
+}
+
+FString AnimationOutputLabel()
+{
+    FString Folder;
+    FString Error;
+    if (ResolveAnimationOutputFolder(Folder, Error))
+    {
+        return Folder;
+    }
+    const FString Raw = GetDefault<UAILipSyncSettings>()->AnimationSequenceDirectory.Path;
+    return Raw.IsEmpty() ? FString(GeneratedFolder) : Raw;
+}
+
+void SaveAnimationOutputFolder(const FString& Path)
+{
+    if (UAILipSyncSettings* Settings = GetMutableDefault<UAILipSyncSettings>())
+    {
+        Settings->AnimationSequenceDirectory.Path = Path;
+        Settings->SaveConfig();
+    }
+}
+
+TSharedRef<SWidget> MakeOutputFolderRow(const TSharedRef<STextBlock>& Label)
+{
+    const TSharedRef<TWeakPtr<SComboButton>> Button = MakeShared<TWeakPtr<SComboButton>>();
+    const TSharedRef<SComboButton> Combo = SNew(SComboButton)
+        .ToolTipText(LOCTEXT("OutputFolderTip", "生成的 Animation Sequence 保存到此 Content 目录。默认 /Game/AILipSync/Generated。"))
+        .OnGetMenuContent_Lambda([Label, Button]
+        {
+            FContentBrowserModule& ContentBrowser = FModuleManager::LoadModuleChecked<FContentBrowserModule>(TEXT("ContentBrowser"));
+            FPathPickerConfig Config;
+            Config.DefaultPath = AnimationOutputLabel();
+            Config.bAllowContextMenu = false;
+            Config.bFocusSearchBoxWhenOpened = false;
+            Config.OnPathSelected = FOnPathSelected::CreateLambda([Label, Button](const FString& Path)
+            {
+                SaveAnimationOutputFolder(Path);
+                Label->SetText(FText::FromString(AnimationOutputLabel()));
+                if (const TSharedPtr<SComboButton> Picker = Button->Pin())
+                {
+                    Picker->SetIsOpen(false);
+                }
+            });
+            return SNew(SBox).WidthOverride(300.f).HeightOverride(300.f)
+                [ContentBrowser.Get().CreatePathPicker(Config)];
+        })
+        .ButtonContent()
+        [
+            Label
+        ];
+    *Button = Combo;
+    return SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 2)
+        [SNew(STextBlock).Text(LOCTEXT("OutputFolder", "动画序列目录"))]
+        + SVerticalBox::Slot().AutoHeight()
+        [Combo];
 }
 
 TSharedRef<SWidget> MakeTargetPicker(const TSharedRef<FPanelState>& State, ETargetKind Kind)
@@ -374,6 +489,36 @@ TSharedRef<SVerticalBox> MakeControls(const TSharedRef<FPanelState>& State, bool
     return Controls;
 }
 
+void ReadModelIntoPanel(const TSharedRef<FPanelState>& State, const TSharedRef<SVerticalBox>& ModelControls)
+{
+    State->bTriedModel = true;
+    FString Error;
+    State->bHasModel = DescribeBackend(State->Parameters, Error);
+    ModelControls->ClearChildren();
+    if (State->bHasModel)
+    {
+        ModelControls->AddSlot().AutoHeight().Padding(0, 4)
+        [
+            SNew(STextBlock).AutoWrapText(true)
+            .Text(FText::Format(LOCTEXT("Emotions", "模型：{0} | 情绪权重（0–1，应用于整段音频）"),
+                FText::FromString(State->Parameters.ModelId)))
+        ];
+        ModelControls->AddSlot().AutoHeight()[MakeControls(State, false)];
+        ModelControls->AddSlot().AutoHeight().Padding(0, 8)
+        [
+            SNew(SExpandableArea).InitiallyCollapsed(true)
+            .HeaderContent()[SNew(STextBlock).Text(LOCTEXT("Advanced", "高级面部参数"))]
+            .BodyContent()[MakeControls(State, true)]
+        ];
+        State->Status = FText::GetEmpty();
+    }
+    else
+    {
+        State->Status = FText::Format(LOCTEXT("DescribeFailed", "无法读取模型参数。请确认模型目录里已有 network.trt，且 CUDA / TensorRT 位于 ThirdParty 或项目设置中填写的目录。\n{0}"),
+            FText::FromString(Error.Left(600)));
+    }
+}
+
 void QueueModelRead(const TSharedRef<SDockTab>& Tab, const TSharedRef<FPanelState>& State,
     const TWeakPtr<SVerticalBox>& WeakModelControls)
 {
@@ -393,35 +538,57 @@ void QueueModelRead(const TSharedRef<SDockTab>& Tab, const TSharedRef<FPanelStat
             {
                 return EActiveTimerReturnType::Stop;
             }
-
-            State->bTriedModel = true;
-            FString Error;
-            State->bHasModel = DescribeBackend(State->Parameters, Error);
-            ModelControls->ClearChildren();
-            if (State->bHasModel)
-            {
-                ModelControls->AddSlot().AutoHeight().Padding(0, 4)
-                [
-                    SNew(STextBlock).AutoWrapText(true)
-                    .Text(FText::Format(LOCTEXT("Emotions", "模型：{0} | 情绪权重（0–1，应用于整段音频）"),
-                        FText::FromString(State->Parameters.ModelId)))
-                ];
-                ModelControls->AddSlot().AutoHeight()[MakeControls(State, false)];
-                ModelControls->AddSlot().AutoHeight().Padding(0, 8)
-                [
-                    SNew(SExpandableArea).InitiallyCollapsed(true)
-                    .HeaderContent()[SNew(STextBlock).Text(LOCTEXT("Advanced", "高级面部参数"))]
-                    .BodyContent()[MakeControls(State, true)]
-                ];
-            }
-            else if (State->Status.IsEmpty())
-            {
-                State->Status = FText::Format(LOCTEXT("DescribeFailed", "无法读取模型参数。请检查后端设置，并确认 CUDA / TensorRT 已在本进程的 PATH 中。\n{0}"),
-                    FText::FromString(Error.Left(600)));
-            }
+            ReadModelIntoPanel(State, ModelControls.ToSharedRef());
             return EActiveTimerReturnType::Stop;
         }));
 }
+
+bool AffectsLoadedModel(const FPropertyChangedEvent& Event)
+{
+    const bool bInteractive = (Event.ChangeType & EPropertyChangeType::Interactive) != 0;
+    const bool bCommitted = (Event.ChangeType & (EPropertyChangeType::ValueSet | EPropertyChangeType::Unspecified)) != 0;
+    if (bInteractive && !bCommitted)
+    {
+        return false;
+    }
+    const FName Member = Event.GetMemberPropertyName();
+    return Member != GET_MEMBER_NAME_CHECKED(UAILipSyncSettings, TimeoutSeconds)
+        && Member != GET_MEMBER_NAME_CHECKED(UAILipSyncSettings, AnimationSequenceDirectory);
+}
+
+void ReloadModelNow(const TSharedRef<FPanelState>& State)
+{
+    State->bReloadRequested = false;
+    const TSharedPtr<SVerticalBox> Controls = State->ModelControls.Pin();
+    if (!Controls)
+    {
+        return;
+    }
+    State->bTriedModel = false;
+    State->bModelReadQueued = false;
+    State->bHasModel = false;
+    Controls->ClearChildren();
+    ReadModelIntoPanel(State, Controls.ToSharedRef());
+}
+
+struct FBusyScope
+{
+    TSharedRef<FPanelState> State;
+    TGuardValue<bool> Running;
+
+    explicit FBusyScope(const TSharedRef<FPanelState>& InState)
+        : State(InState), Running(State->bRunning, true)
+    {
+    }
+
+    ~FBusyScope()
+    {
+        if (State->bReloadRequested)
+        {
+            ReloadModelNow(State);
+        }
+    }
+};
 
 TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
 {
@@ -433,6 +600,8 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
     InferenceTab = Tab;
     const TWeakPtr<SDockTab> WeakTab = Tab;
     const TSharedRef<SVerticalBox> ModelControls = SNew(SVerticalBox);
+    State->ModelControls = ModelControls;
+    const TSharedRef<STextBlock> OutputFolderLabel = SNew(STextBlock).Text(FText::FromString(AnimationOutputLabel()));
     const TSharedRef<SVerticalBox> Inputs = SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight().Padding(14, 12, 14, 4)
         [MakeTargetRow(State)]
@@ -463,11 +632,12 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
             [
                 SNew(STextBlock).AutoWrapText(true)
                 .Text_Lambda([State] { return State->Wav.IsEmpty() ?
-                    LOCTEXT("SelectAudio", "或选择本地 WAV 文件（16 kHz、单声道 PCM16）") : FText::FromString(State->Wav); })
+                    LOCTEXT("SelectAudio", "或选择本地 WAV（生成时自动转为 16 kHz 单声道）") : FText::FromString(State->Wav); })
             ]
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
             [
                 SNew(SButton).Text(LOCTEXT("Browse", "浏览 WAV…"))
+                .ToolTipText(LOCTEXT("BrowseTip", "Audio2Face 需要 16 kHz、单声道、16 位 PCM。其他采样率、声道或位深会在生成前自动转换，源文件不会被修改。"))
                 .OnClicked_Lambda([State, WeakTab]
                 {
                     TArray<FString> Files;
@@ -475,7 +645,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
                     {
                         const FString InitialDir = State->Wav.IsEmpty() ? FPaths::ProjectDir() : FPaths::GetPath(State->Wav);
                         if (Desktop->OpenFileDialog(GetPickerParent(WeakTab),
-                            LOCTEXT("PickWavTitle", "选择 16 kHz 单声道 PCM16 WAV").ToString(),
+                            LOCTEXT("PickWavTitle", "选择 WAV").ToString(),
                             InitialDir, TEXT(""), LOCTEXT("WavFilter", "WAV 音频 (*.wav)|*.wav").ToString(),
                             EFileDialogFlags::None, Files) && !Files.IsEmpty())
                         {
@@ -488,6 +658,8 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
                 })
             ]
         ]
+        + SVerticalBox::Slot().AutoHeight().Padding(14, 4)
+        [MakeOutputFolderRow(OutputFolderLabel)]
         + SVerticalBox::Slot().AutoHeight().Padding(14, 2)[ModelControls];
 
     Tab->SetContent(
@@ -507,8 +679,43 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
             SNew(SHorizontalBox)
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
             [
+                SNew(SButton).Text(LOCTEXT("Prepare", "准备模型…"))
+                .ToolTipText(LOCTEXT("PrepareTip", "选择目录并下载 Claire v2.3.1。已有的完整文件会跳过。network.trt 仍需本机 TensorRT 生成。"))
+                .OnClicked_Lambda([State, WeakTab]
+                {
+                    IDesktopPlatform* Desktop = FDesktopPlatformModule::Get();
+                    if (!Desktop)
+                    {
+                        State->Status = LOCTEXT("NoPreparePicker", "无法打开目录选择窗口。");
+                        return FReply::Handled();
+                    }
+                    FString Folder = DefaultModelDirectory();
+                    if (!Desktop->OpenDirectoryDialog(GetPickerParent(WeakTab),
+                        LOCTEXT("PrepareTitle", "选择 Claire 模型目录").ToString(), Folder, Folder))
+                    {
+                        return FReply::Handled();
+                    }
+                    const FBusyScope Busy(State);
+                    FString Message;
+                    bool bEngineReady = false;
+                    if (!PrepareClaireModel(Folder, Message, bEngineReady))
+                    {
+                        State->Status = FText::FromString(Message);
+                        return FReply::Handled();
+                    }
+                    if (!bEngineReady)
+                    {
+                        State->Status = FText::FromString(Message);
+                        return FReply::Handled();
+                    }
+                    ReloadModelNow(State);
+                    return FReply::Handled();
+                })
+            ]
+            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+            [
                 SNew(SButton).Text(LOCTEXT("Settings", "后端设置…"))
-                .ToolTipText(LOCTEXT("SettingsTip", "更换后端程序或模型后，请关闭并重新打开本面板。"))
+                .ToolTipText(LOCTEXT("SettingsTip", "修改后端程序、模型或 CUDA / TensorRT 目录后，已打开的面板会重新读取模型参数。"))
                 .OnClicked_Lambda([]
                 {
                     if (ISettingsModule* Settings = FModuleManager::LoadModulePtr<ISettingsModule>(TEXT("Settings")))
@@ -541,7 +748,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
                 })
                 .OnClicked_Lambda([State]
                 {
-                    TGuardValue<bool> Running(State->bRunning, true);
+                    const FBusyScope Busy(State);
                     State->Status = LOCTEXT("Running", "正在使用本机 GPU 生成口型……");
                     FString Error;
                     FText Result;
@@ -580,7 +787,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
                         TStrongObjectPtr<USkeletalMesh> Mesh;
                         FQaBundle Bundle;
                         FString Error;
-                        TGuardValue<bool> Running(State->bRunning, true);
+                        const FBusyScope Busy(State);
                         if (!ResolveTarget(*State, TargetObject, Map, Mesh, Error) ||
                             !OpenQaPreview(Files[0], Map, *Mesh, Bundle, Error))
                         {
@@ -599,10 +806,62 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
             ]
         ]);
     const TWeakPtr<SVerticalBox> WeakModelControls = ModelControls;
-    Tab->SetOnTabActivated(SDockTab::FOnTabActivatedCallback::CreateLambda(
-        [State, WeakModelControls](TSharedRef<SDockTab> ActivatedTab, ETabActivationCause)
+    if (UAILipSyncSettings* SettingsObject = GetMutableDefault<UAILipSyncSettings>())
+    {
+        State->SettingsChangedHandle = SettingsObject->OnSettingChanged().AddLambda(
+            [State, WeakTab, OutputFolderLabel](UObject*, FPropertyChangedEvent& Event)
+            {
+                if (Event.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UAILipSyncSettings, AnimationSequenceDirectory))
+                {
+                    OutputFolderLabel->SetText(FText::FromString(AnimationOutputLabel()));
+                }
+                if (!AffectsLoadedModel(Event))
+                {
+                    return;
+                }
+                const TSharedPtr<SDockTab> LiveTab = WeakTab.Pin();
+                if (!LiveTab)
+                {
+                    return;
+                }
+                if (!LiveTab->IsForeground())
+                {
+                    State->bReloadRequested = true;
+                    State->bHasModel = false;
+                    State->Status = LOCTEXT("SettingsPending", "后端设置已更新，切回本面板时会读取模型参数。");
+                    if (const TSharedPtr<SVerticalBox> Controls = State->ModelControls.Pin())
+                    {
+                        Controls->ClearChildren();
+                    }
+                    return;
+                }
+                if (State->bRunning)
+                {
+                    State->bReloadRequested = true;
+                    return;
+                }
+                ReloadModelNow(State);
+            });
+        Tab->SetOnTabClosed(SDockTab::FOnTabClosedCallback::CreateLambda([State](TSharedRef<SDockTab>)
         {
-            QueueModelRead(ActivatedTab, State, WeakModelControls);
+            if (UAILipSyncSettings* Settings = GetMutableDefault<UAILipSyncSettings>())
+            {
+                Settings->OnSettingChanged().Remove(State->SettingsChangedHandle);
+            }
+        }));
+    }
+    Tab->SetOnTabActivated(SDockTab::FOnTabActivatedCallback::CreateLambda(
+        [State, WeakModelControls, OutputFolderLabel](TSharedRef<SDockTab> ActivatedTab, ETabActivationCause)
+        {
+            OutputFolderLabel->SetText(FText::FromString(AnimationOutputLabel()));
+            if (State->bReloadRequested && !State->bRunning)
+            {
+                ReloadModelNow(State);
+            }
+            else if (!State->bReloadRequested)
+            {
+                QueueModelRead(ActivatedTab, State, WeakModelControls);
+            }
         }));
     // A restored tab can be spawned before docking has selected its foreground tab.
     QueueModelRead(Tab, State, WeakModelControls);

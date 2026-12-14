@@ -14,6 +14,9 @@ namespace AILipSync
 {
     constexpr const TCHAR* GeneratedFolder = TEXT("/Game/AILipSync/Generated");
 
+    /** Resolves the Animation Sequence folder from project settings. Empty uses GeneratedFolder. */
+    bool ResolveAnimationOutputFolder(FString& OutFolder, FString& Error);
+
     struct FInferenceParameters;
     struct FQaBundle;
 

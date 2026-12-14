@@ -25,21 +25,21 @@
 
    ![在音频资产列表中搜索并选择 SW_Starter](Docs/images/generation-pick-audio.png)
 
-3. **检查音画同步。** 在 **Sequencer** 中沿时间轴播放或拖动播放头，对照音轨检查开口、闭唇和停顿。每次在 `/Game/AILipSync/Generated` 下创建独立命名的资产。预览序列需要匹配的角色和摄像机；缺少任一项时，仅创建动画资产，需手动保存。
+3. **检查音画同步。** 在 **Sequencer** 中沿时间轴播放或拖动播放头，对照音轨检查开口、闭唇和停顿。每次在动画序列目录下创建独立命名的资产，默认是 `/Game/AILipSync/Generated`（`Content/AILipSync/Generated`）。可在 **AI 口型** 面板的 **动画序列目录**，或 **项目设置 → 插件 → AI Lip Sync** 中修改。预览序列需要匹配的角色和摄像机；缺少任一项时，仅创建动画资产，需手动保存。
 
    ![Sequencer 时间轴中的镜头画面、音频波形和 Face 轨道](Docs/images/sequencer-tracks.png)
 
 ### 本地推理配置
 
-1. 安装 [CUDA](https://developer.nvidia.com/cuda-downloads) 和 [TensorRT](https://developer.nvidia.com/tensorrt)，按 [NVIDIA 构建说明](https://github.com/NVIDIA/Audio2Face-3D-SDK#building-audio2x-sdk) 编译 Audio2X SDK。本项目默认从 `ThirdParty/CUDA-12.9` 和 `ThirdParty/TensorRT-10.13.3.9` 加载运行库。以下命令从项目根目录运行；将 `AUDIO2X_SDK_DIR` 指向已构建、包含 `include/`、`lib/`、`bin/` 的 `audio2x-sdk` 目录。
+1. 安装 [CUDA](https://developer.nvidia.com/cuda-downloads) 和 [TensorRT](https://developer.nvidia.com/tensorrt)，按 [NVIDIA 构建说明](https://github.com/NVIDIA/Audio2Face-3D-SDK#building-audio2x-sdk) 编译 Audio2X SDK。把 CUDA 放到 `ThirdParty/CUDA-12.9`，TensorRT 放到 `ThirdParty/TensorRT-10.13.3.9`。插件启动推理程序时会把这两个目录加进该进程的搜索路径，因此从 Visual Studio 启动编辑器时不必再改 PATH。自定义位置可在 **项目设置 → 插件 → AI Lip Sync** 中填写 **CUDA 目录** 和 **TensorRT 目录**（可以是安装根目录，也可以直接指向 `bin` 或 `lib`）。以下命令从项目根目录运行；将 `AUDIO2X_SDK_DIR` 指向已构建、包含 `include/`、`lib/`、`bin/` 的 `audio2x-sdk` 目录。编译结果写入插件目录 `Plugins/AILipSyncPlugin/ThirdParty/Win64/`。
 
    ```powershell
    cmake -S Tools/Audio2FaceCli -B ThirdParty/RunnerBuild -G "Visual Studio 17 2022" -A x64 "-DAUDIO2X_SDK_DIR=D:/NVIDIA/audio2x-sdk"
    cmake --build ThirdParty/RunnerBuild --config Release
    ```
 
-2. 下载 [Claire v2.3.1](https://huggingface.co/nvidia/Audio2Face-3D-v2.3.1-Claire)，按 SDK 的模型准备步骤（`gen_testdata.bat`）生成 TensorRT 引擎。将 `model.json`、`network.trt` 和配置引用的配套文件放入 `ThirdParty/Models/Claire`，保留相对路径。模型和 NVIDIA 运行库需单独准备。
-3. 用 `OpenDemo.cmd --check` 检查默认目录，再运行 `OpenDemo.cmd` 载入本地运行库。通过 [`Tools/OpenEditor.ps1`](Tools/OpenEditor.ps1) 的 `-Cuda`、`-TensorRt` 参数指定自定义运行库目录。在 **项目设置 → 插件 → AI Lip Sync** 中可自定义 **后端程序** 和 **模型路径或标识**。
+2. 在 **AI 口型** 面板点击 **准备模型…**，选择一个目录（默认 `ThirdParty/Models/Claire`）。插件会从 [Claire v2.3.1](https://huggingface.co/nvidia/Audio2Face-3D-v2.3.1-Claire) 下载 `model.json`、`network.onnx` 和配套数据，并写好 **后端程序** 与 **模型路径或标识**。已有的完整文件会跳过。`network.trt` 仍需按 SDK 的模型准备步骤（`gen_testdata.bat`）在本机生成，并放在同一目录；没有该文件时面板会说明还差这一步。
+3. 用 `OpenDemo.cmd --check` 检查 CUDA、TensorRT、推理程序和 `network.trt`。`OpenDemo.cmd` 与 [`Tools/OpenEditor.ps1`](Tools/OpenEditor.ps1) 仍会把默认运行库放进编辑器进程的 PATH；推理本身不依赖这次启动方式。`-Cuda` 和 `-TensorRt` 可指定自定义运行库目录。
 
 ## 口型推理与动画烘焙
 
@@ -49,7 +49,7 @@ Claire 直接从配音波形和表演参数预测 NVIDIA 参考网格的面部�
 
 ### 输入
 
-- **配音**：本地 WAV 规格为 **16 kHz、单声道、16 位 PCM**。插件将 UE 的单声道或立体声 **Sound Wave** 转为同规格的临时 WAV，保留源资产。
+- **配音**：Audio2Face 需要 **16 kHz、单声道、16 位 PCM**。浏览本地 WAV，或选择单声道、立体声 **Sound Wave** 时，插件会自动转换后再推理，源文件保持不变。
 - **模型配置**：`model.json` 指定 Claire 的 TensorRT 引擎、参考网格和求解数据。推理在本机 NVIDIA GPU 上运行。
 - **表演参数（可选）**：可为整段配音混合多种情绪（各权重为 0–1），并分别调节上、下半脸的动作幅度和平滑强度。
 
@@ -105,7 +105,7 @@ CLI 输出 **60 fps 曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` 定�
 
 ## 目标角色接入
 
-将 [AILipSyncPlugin](Plugins/AILipSyncPlugin/) 复制到目标 UE 5.5 项目的 `Plugins/`，启用并编译。
+将 [AILipSyncPlugin](Plugins/AILipSyncPlugin/) 复制到目标 UE 5.5 项目的 `Plugins/`，启用并编译。推理程序位于插件的 `ThirdParty/Win64/`。在目标项目的 **AI 口型** 面板中下载 Claire 模型，并准备本机的 CUDA、TensorRT 与 `network.trt`。
 
 - **52 个 Morph Target 与 ARKit 通道逐一同名**：选择 **骨骼网格体**。
 - **自定义通道名称或仅映射部分通道**：创建 **面部映射资产**（`AILipSyncRigMap`），设置 **Target Mesh** 和 **Channels**。不需要补齐 52 个 Morph Target，见[非 MetaHuman 接入示例](#非-metahuman-接入示例morphismo)。

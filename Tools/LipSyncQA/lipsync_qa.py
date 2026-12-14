@@ -498,6 +498,14 @@ def summary(args):
     print(json.dumps(output, ensure_ascii=False, indent=2))
 
 
+def default_runner():
+    plugin_runner = ROOT / "Plugins/AILipSyncPlugin/ThirdParty/Win64/AILipSyncAudio2Face.exe"
+    legacy_runner = ROOT / "ThirdParty/RunnerBuild/Release/AILipSyncAudio2Face.exe"
+    if plugin_runner.exists() or not legacy_runner.exists():
+        return plugin_runner
+    return legacy_runner
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -520,7 +528,7 @@ def main():
         elif function is run:
             command.add_argument("--acoustic", type=Path, default=EXTERNAL / "mandarin_mfa.zip")
             command.add_argument("--mfa", default="mfa")
-            command.add_argument("--runner", type=Path, default=ROOT / "ThirdParty/RunnerBuild/Release/AILipSyncAudio2Face.exe")
+            command.add_argument("--runner", type=Path, default=default_runner())
             command.add_argument("--model", type=Path, default=ROOT / "ThirdParty/Models/Claire/model.json")
             command.add_argument("--runtime-dir", type=Path, action="append")
             command.add_argument("--reuse-curves", action="store_true", help="Reuse only fingerprint-matched Claire output.")

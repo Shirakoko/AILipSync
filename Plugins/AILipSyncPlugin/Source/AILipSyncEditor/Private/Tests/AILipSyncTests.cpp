@@ -1,5 +1,6 @@
 #include "AILipSyncAudio.h"
 #include "AILipSyncBake.h"
+#include "Audio.h"
 #include "AILipSyncBackend.h"
 #include "AILipSyncPreview.h"
 #include "AILipSyncQa.h"
@@ -482,6 +483,189 @@ bool FAILipSyncQaPreviewTest::RunTest(const FString& Unused)
         TestEqual(TEXT("Saved mark count agrees with the report"), Scene->GetMarkedFrames().Num(), Bundle.Issues.Num());
         AddInfo(FString::Printf(TEXT("QA sequence: %s"), *Preview->GetPathName()));
     }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAILipSyncWavPrepareTest, "AILipSync.Core.WavPrepare",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAILipSyncWavPrepareTest::RunTest(const FString& Unused)
+{
+    const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectIntermediateDir() / TEXT("AILipSync/WavPrepareTest"));
+    IFileManager::Get().MakeDirectory(*Dir, true);
+    const FString Ready = Dir / TEXT("ready.wav");
+    const FString Stereo = Dir / TEXT("stereo24k.wav");
+    const FString Packed = Dir / TEXT("voice24.wav");
+    const FString Junk = Dir / TEXT("notes.wav");
+    TArray<FString> Converted;
+    ON_SCOPE_EXIT
+    {
+        for (const FString& Path : {Ready, Stereo, Packed, Junk})
+        {
+            IFileManager::Get().Delete(*Path);
+        }
+        for (const FString& Path : Converted)
+        {
+            IFileManager::Get().Delete(*Path);
+        }
+        IFileManager::Get().DeleteDirectory(*Dir, false, true);
+    };
+
+    auto ExpectFormat = [this](const FString& Path, int32 MinFrames, int32 FrameLimit, double MinMean, double MaxMean)
+    {
+        TArray<uint8> Bytes;
+        FWaveModInfo Info;
+        if (!TestTrue(TEXT("Read converted WAV"), FFileHelper::LoadFileToArray(Bytes, *Path) &&
+            Info.ReadWaveInfo(Bytes.GetData(), Bytes.Num()) && Info.pChannels && Info.pSamplesPerSec &&
+            Info.pBitsPerSample && Info.pFormatTag && Info.SampleDataStart))
+        {
+            return;
+        }
+        TestEqual(TEXT("Converted channels"), int32(*Info.pChannels), 1);
+        TestEqual(TEXT("Converted rate"), int32(*Info.pSamplesPerSec), 16000);
+        TestEqual(TEXT("Converted bits"), int32(*Info.pBitsPerSample), 16);
+        TestEqual(TEXT("Converted encoding"), int32(*Info.pFormatTag), 1);
+        const int32 Frames = int32(Info.SampleDataSize / 2);
+        TestTrue(TEXT("Converted length stays near one second"), Frames > MinFrames && Frames < FrameLimit);
+        int64 Sum = 0;
+        const int32 Start = Frames / 4;
+        const int32 End = Frames - Start;
+        for (int32 Index = Start; Index < End; ++Index)
+        {
+            int16 Value = 0;
+            FMemory::Memcpy(&Value, Info.SampleDataStart + Index * 2, sizeof(int16));
+            Sum += Value;
+        }
+        const double Mean = double(Sum) / double(End - Start);
+        TestTrue(TEXT("Converted level follows the source"), Mean > MinMean && Mean < MaxMean);
+    };
+
+    TArray<int16> Samples;
+    Samples.AddZeroed(16000);
+    Samples[100] = 12000;
+    TArray<uint8> Wav;
+    FString Error;
+    if (!TestTrue(TEXT("Build 16 kHz fixture"), MakeInferenceWav(Samples, 16000, 1, Wav, Error) &&
+        FFileHelper::SaveArrayToFile(Wav, *Ready)))
+    {
+        AddError(Error);
+        return false;
+    }
+    const FString ReadyHash = LexToString(FMD5Hash::HashFile(*Ready));
+    FString Prepared;
+    bool bTemporary = true;
+    if (!TestTrue(TEXT("16 kHz mono PCM16 is used as-is"), PrepareInferenceWavFile(Ready, Prepared, bTemporary, Error)))
+    {
+        AddError(Error);
+        return false;
+    }
+    TestFalse(TEXT("Ready file is not copied"), bTemporary);
+    TestEqual(TEXT("Ready path is unchanged"), Prepared, Ready);
+    TestEqual(TEXT("Ready bytes stay untouched"), LexToString(FMD5Hash::HashFile(*Ready)), ReadyHash);
+
+    TArray<uint8> StereoWav;
+    auto WriteStereo16 = [&StereoWav](uint16 Value)
+    {
+        StereoWav.Add(uint8(Value));
+        StereoWav.Add(uint8(Value >> 8));
+    };
+    auto WriteStereo32 = [&StereoWav](uint32 Value)
+    {
+        StereoWav.Add(uint8(Value));
+        StereoWav.Add(uint8(Value >> 8));
+        StereoWav.Add(uint8(Value >> 16));
+        StereoWav.Add(uint8(Value >> 24));
+    };
+    constexpr int32 StereoFrames = 24000;
+    const uint32 StereoBytes = uint32(StereoFrames * 4);
+    StereoWav.Append(reinterpret_cast<const uint8*>("RIFF"), 4);
+    WriteStereo32(36 + StereoBytes);
+    StereoWav.Append(reinterpret_cast<const uint8*>("WAVE"), 4);
+    StereoWav.Append(reinterpret_cast<const uint8*>("fmt "), 4);
+    WriteStereo32(16);
+    WriteStereo16(1);
+    WriteStereo16(2);
+    WriteStereo32(24000);
+    WriteStereo32(96000);
+    WriteStereo16(4);
+    WriteStereo16(16);
+    StereoWav.Append(reinterpret_cast<const uint8*>("data"), 4);
+    WriteStereo32(StereoBytes);
+    for (int32 Frame = 0; Frame < StereoFrames; ++Frame)
+    {
+        WriteStereo16(16000);
+        WriteStereo16(0);
+    }
+    if (!TestTrue(TEXT("Write 24 kHz stereo"), FFileHelper::SaveArrayToFile(StereoWav, *Stereo)))
+    {
+        return false;
+    }
+    const FString StereoHash = LexToString(FMD5Hash::HashFile(*Stereo));
+    if (!TestTrue(TEXT("Convert 24 kHz stereo"), PrepareInferenceWavFile(Stereo, Prepared, bTemporary, Error)))
+    {
+        AddError(Error);
+        return false;
+    }
+    Converted.Add(Prepared);
+    TestTrue(TEXT("24 kHz file is converted"), bTemporary);
+    TestEqual(TEXT("Converted name keeps the source stem"), FPaths::GetBaseFilename(Prepared), TEXT("stereo24k"));
+    ExpectFormat(Prepared, 15000, 17000, 4000.0, 12000.0);
+    TestEqual(TEXT("Source stereo file stays untouched"), LexToString(FMD5Hash::HashFile(*Stereo)), StereoHash);
+
+    TArray<uint8> PackedWav;
+    auto Write16 = [&PackedWav](uint16 Value)
+    {
+        PackedWav.Add(uint8(Value));
+        PackedWav.Add(uint8(Value >> 8));
+    };
+    auto Write32 = [&PackedWav](uint32 Value)
+    {
+        PackedWav.Add(uint8(Value));
+        PackedWav.Add(uint8(Value >> 8));
+        PackedWav.Add(uint8(Value >> 16));
+        PackedWav.Add(uint8(Value >> 24));
+    };
+    constexpr int32 PackedFrames = 24000;
+    const uint32 DataBytes = uint32(PackedFrames * 3);
+    PackedWav.Append(reinterpret_cast<const uint8*>("RIFF"), 4);
+    Write32(36 + DataBytes);
+    PackedWav.Append(reinterpret_cast<const uint8*>("WAVE"), 4);
+    PackedWav.Append(reinterpret_cast<const uint8*>("fmt "), 4);
+    Write32(16);
+    Write16(1);
+    Write16(1);
+    Write32(24000);
+    Write32(72000);
+    Write16(3);
+    Write16(24);
+    PackedWav.Append(reinterpret_cast<const uint8*>("data"), 4);
+    Write32(DataBytes);
+    for (int32 Frame = 0; Frame < PackedFrames; ++Frame)
+    {
+        PackedWav.Add(0x00);
+        PackedWav.Add(0x00);
+        PackedWav.Add(0x20);
+    }
+    if (!TestTrue(TEXT("Write 24-bit 24 kHz"), FFileHelper::SaveArrayToFile(PackedWav, *Packed)))
+    {
+        return false;
+    }
+    const FString PackedHash = LexToString(FMD5Hash::HashFile(*Packed));
+    bTemporary = false;
+    if (!TestTrue(TEXT("Convert 24-bit 24 kHz"), PrepareInferenceWavFile(Packed, Prepared, bTemporary, Error)))
+    {
+        AddError(Error);
+        return false;
+    }
+    Converted.Add(Prepared);
+    TestTrue(TEXT("24-bit file is converted"), bTemporary);
+    TestEqual(TEXT("24-bit source keeps its name"), FPaths::GetBaseFilename(Prepared), TEXT("voice24"));
+    ExpectFormat(Prepared, 15000, 17000, 5000.0, 12000.0);
+    TestEqual(TEXT("24-bit source stays untouched"), LexToString(FMD5Hash::HashFile(*Packed)), PackedHash);
+
+    TestTrue(TEXT("Write a non-WAV"), FFileHelper::SaveStringToFile(TEXT("not audio"), *Junk));
+    TestFalse(TEXT("Reject a file that is not a WAV"), PrepareInferenceWavFile(Junk, Prepared, bTemporary, Error));
+    TestFalse(TEXT("Rejected file leaves no temporary copy"), bTemporary);
     return true;
 }
 #endif

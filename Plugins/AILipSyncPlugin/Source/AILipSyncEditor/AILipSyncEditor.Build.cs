@@ -8,7 +8,7 @@ public class AILipSyncEditor : ModuleRules
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
         PrivateDependencyModuleNames.AddRange(new[] {
             "AssetRegistry", "AssetTools", "AudioEditor", "AudioPlatformConfiguration", "ContentBrowser", "DesktopPlatform",
-            "DeveloperSettings", "InputCore", "Json", "LevelEditor", "LevelSequence",
+            "DeveloperSettings", "InputCore", "Json", "LevelEditor", "LevelSequence", "Projects",
             "LevelSequenceEditor", "MovieScene", "MovieSceneTracks", "PropertyEditor", "Settings",
             "Slate", "SlateCore", "ToolMenus", "ToolWidgets", "UnrealEd"
         });

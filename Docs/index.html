@@ -91,7 +91,7 @@ cmake --build ThirdParty/RunnerBuild --config Release
 <p><img src="images/workflow.svg" alt="口型生成流程：PCA 系数预测、参考网格重建、BlendShape 权重求解、ARKit 52 通道映射与 UE 动画烘焙。" /></p>
 <h3 id="输入">输入</h3>
 <ul>
-<li><strong>配音</strong>：本地 WAV 规格为 <strong>16 kHz、单声道、16 位 PCM</strong>。插件将 UE 的单声道或立体声 <strong>Sound Wave</strong> 转为同规格的临时 WAV，保留源资产。</li>
+<li><strong>配音</strong>：Audio2Face 需要 <strong>16 kHz、单声道、16 位 PCM</strong>。浏览本地 WAV，或选择单声道、立体声 <strong>Sound Wave</strong> 时，插件会自动转换后再推理，源文件保持不变。</li>
 <li><strong>模型配置</strong>：<code>model.json</code> 指定 Claire 的 TensorRT 引擎、参考网格和求解数据。推理在本机 NVIDIA GPU 上运行。</li>
 <li><strong>表演参数（可选）</strong>：可为整段配音混合多种情绪（各权重为 0–1），并分别调节上、下半脸的动作幅度和平滑强度。</li>
 </ul>

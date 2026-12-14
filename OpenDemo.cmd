@@ -17,7 +17,7 @@ if not exist "%ROOT%AILipSync.uproject" (
 if /I "%~1"=="--check" (
     if not exist "%ROOT%ThirdParty\CUDA-12.9\bin\cudart64_12.dll" exit /b 2
     if not exist "%ROOT%ThirdParty\TensorRT-10.13.3.9\lib\nvinfer_10.dll" exit /b 3
-    if not exist "%ROOT%ThirdParty\RunnerBuild\Release\AILipSyncAudio2Face.exe" exit /b 4
+    if not exist "%ROOT%Plugins\AILipSyncPlugin\ThirdParty\Win64\AILipSyncAudio2Face.exe" if not exist "%ROOT%ThirdParty\RunnerBuild\Release\AILipSyncAudio2Face.exe" exit /b 4
     if not exist "%ROOT%ThirdParty\Models\Claire\network.trt" exit /b 5
     echo UE 5.5 and local Audio2Face files found.
     exit /b 0

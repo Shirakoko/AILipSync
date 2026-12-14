@@ -15,7 +15,7 @@ Claire v2.3.1 还是原有的音频到表情模型。这里新增的是台词与
 
 ## 生成报告（Windows）
 
-先按项目 README 配好现有的 Claire CLI / CUDA / TensorRT。质检工具默认使用本项目 `ThirdParty` 下的这些路径；外置安装可用 `run --runner`、`--model` 和重复的 `--runtime-dir` 覆盖。以下命令在项目根目录运行。
+先按项目 README 配好现有的 Claire CLI / CUDA / TensorRT。质检工具默认使用插件目录里的推理程序，以及本项目 `ThirdParty` 下的 CUDA / TensorRT；外置安装可用 `run --runner`、`--model` 和重复的 `--runtime-dir` 覆盖。以下命令在项目根目录运行。
 
 1. 建立一个 conda-forge 环境，不改 UE 的 Python。激活后验证 `mfa version`。
 
