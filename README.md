@@ -6,9 +6,9 @@
 
 ## 实际项目效果
 
-这段录屏展示了 AI Lip Sync 在实际项目中的口型动画效果。[打开演示视频（MP4）](Docs/videos/project-lipsync-demo.mp4)
+同一句原声、同一个 Rex 正脸镜头，对比 AI Lip Sync 的四种口型：中性、愤怒（100%）、喜悦（100%）和喘息（100%）。四版均由 Sequencer 临时生成；当前角色映射只驱动嘴部，眉眼不参与对比。[打开情绪对比视频（MP4）](Docs/videos/project-lipsync-demo.mp4)
 
-<video controls playsinline preload="none" width="768" src="./Docs/videos/project-lipsync-demo.mp4"></video>
+<video controls playsinline preload="none" width="768" height="224" src="./Docs/videos/project-lipsync-demo.mp4"></video>
 
 ## 快速开始
 

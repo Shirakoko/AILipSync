@@ -97,8 +97,13 @@ def target_url(value, assets):
     return urlunsplit((*urlsplit(dest)[:3], url.query, url.fragment))
 
 
-def video_open(value, assets):
-    src = escape(target_url(value, assets), quote=True)
+def video_open(match, assets):
+    src = escape(target_url(match[1], assets), quote=True)
+    width = re.search(r'\swidth="([1-9]\d*)"', match[0])
+    height = re.search(r'\sheight="([1-9]\d*)"', match[0])
+    if width and height:
+        return (f'<video controls playsinline preload="none" width="{width[1]}" height="{height[1]}" '
+                f'style="aspect-ratio: auto {width[1]} / {height[1]}" src="{src}">')
     return f'<video controls playsinline preload="none" width="768" height="332" src="{src}">'
 
 
@@ -119,7 +124,7 @@ def render(readme):
             match = VIDEO_BLOCK.fullmatch(token.content.strip())
             if not match:
                 raise ValueError("Unexpected HTML block in the README; review the site renderer before publishing it.")
-            token.content = video_open(match[1], assets) + "</video>\n"
+            token.content = video_open(match, assets) + "</video>\n"
         elif token.type == "inline":
             for part in token.children:
                 if part.type in {"link_open", "image"}:
@@ -129,7 +134,7 @@ def render(readme):
                     match = VIDEO_OPEN.fullmatch(part.content)
                     if not match:
                         raise ValueError("Unexpected inline HTML in the README.")
-                    part.content = video_open(match[1], assets)
+                    part.content = video_open(match, assets)
     return PAGE.replace("{content}", md.renderer.render(tokens, md.options, env)), assets
 
 
