@@ -8,11 +8,15 @@
 #include "AILipSyncSettings.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/PoseAsset.h"
+#include "Animation/SkeletalMeshActor.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetToolsModule.h"
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/LightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Editor.h"
+#include "Engine/DirectionalLight.h"
 #include "Engine/Selection.h"
 #include "Engine/SkeletalMesh.h"
 #include "EngineUtils.h"
@@ -28,6 +32,7 @@
 #include "MovieSceneBinding.h"
 #include "MovieScenePossessable.h"
 #include "MovieSceneSequencePlayer.h"
+#include "MovieSceneSpawnable.h"
 #include "ObjectTools.h"
 #include "Sections/MovieSceneCameraCutSection.h"
 #include "Sections/MovieSceneSkeletalAnimationSection.h"
@@ -35,6 +40,7 @@
 #include "Tracks/MovieSceneAudioTrack.h"
 #include "Tracks/MovieSceneCameraCutTrack.h"
 #include "Tracks/MovieSceneSkeletalAnimationTrack.h"
+#include "Tracks/MovieSceneSpawnTrack.h"
 #include "UObject/MetaData.h"
 #include "UObject/StrongObjectPtr.h"
 
@@ -81,6 +87,7 @@ bool ResolveAnimationOutputFolder(FString& OutFolder, FString& Error)
 namespace
 {
 const FName FaceComponentName(TEXT("Face"));
+const FName GeneratedPreviewTag(TEXT("AILipSync.GeneratedPreview"));
 
 UWorld* EditorWorld()
 {
@@ -219,17 +226,24 @@ bool ResolveOpenLevel(USkeletalMeshComponent*& Face, UAILipSyncRigMap*& Map, ACa
     return true;
 }
 
-ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, USkeletalMeshComponent& Face,
-    ACameraActor& Camera, FString& Error, const FClip* PreparedClip, const FInferenceParameters* Parameters,
-    USoundWave* SourceAudio, const FQaBundle* Qa, const FString* ClosureVariant = nullptr)
+// The scripted QA capture tooling deliberately uses an authored stage and camera.
+struct FPlacedPreviewStage
 {
-    TStrongObjectPtr<USkeletalMesh> Mesh(Face.GetSkeletalMeshAsset());
-    if (!Mesh)
-    {
-        Error = TEXT("The character has no skeletal mesh.");
-        return nullptr;
-    }
-    if (!ValidateRig(*Mesh, RigMap, Error))
+    USkeletalMeshComponent& Face;
+    ACameraActor& Camera;
+};
+
+bool ConfigurePlacedPreview(ULevelSequence& Preview, const FPlacedPreviewStage& Stage,
+    UAnimSequence& Animation, USoundWave& Audio, FString& Error);
+
+ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, USkeletalMesh& Mesh,
+    FString& Error, const FClip* PreparedClip, const FInferenceParameters* Parameters,
+    USoundWave* SourceAudio, const FQaBundle* Qa, const FPlacedPreviewStage* PlacedStage = nullptr,
+    const FString* ClosureVariant = nullptr)
+{
+    TStrongObjectPtr<USkeletalMesh> KeepMesh(&Mesh);
+    TStrongObjectPtr<UAILipSyncRigMap> KeepMap(RigMap);
+    if (!ValidateRig(Mesh, RigMap, Error))
     {
         return nullptr;
     }
@@ -249,11 +263,11 @@ ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, U
     {
         return nullptr;
     }
-    const bool bLiveFace = IsValid(&Face);
-    const bool bLiveCamera = IsValid(&Camera);
-    const bool bSameWorld = bLiveFace && Face.GetOwner() && Face.GetOwner()->GetWorld() == EditorWorld();
-    const bool bSameMesh = bLiveFace && Face.GetSkeletalMeshAsset() == Mesh.Get();
-    if (!bLiveFace || !bLiveCamera || !bSameWorld || !bSameMesh)
+    UWorld* World = EditorWorld();
+    if (!World || GEditor->PlayWorld || !IsValid(&Mesh) || (RigMap && !IsValid(RigMap)) ||
+        (PlacedStage && (!IsValid(&PlacedStage->Face) || !IsValid(&PlacedStage->Camera) ||
+            PlacedStage->Face.GetWorld() != World || PlacedStage->Camera.GetWorld() != World ||
+            PlacedStage->Face.GetSkeletalMeshAsset() != &Mesh)))
     {
         Error = TEXT("The level or character changed during inference. No preview was saved.");
         return nullptr;
@@ -299,7 +313,7 @@ ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, U
         Error = TEXT("Cannot import the WAV as a Sound Wave for synchronized preview.");
         return nullptr;
     }
-    auto* Animation = BakeAsset(*Mesh, RigMap, PreparedClip ? *PreparedClip : Clip, Qa ? Stem : SourceName, Error, Folder);
+    auto* Animation = BakeAsset(Mesh, RigMap, PreparedClip ? *PreparedClip : Clip, Qa ? Stem : SourceName, Error, Folder);
     if (!Animation)
     {
         return nullptr;
@@ -339,7 +353,10 @@ ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, U
         }
     }
     auto* Preview = NewAsset<ULevelSequence>(Folder / (TEXT("LS_") + Stem));
-    if (!ConfigurePreviewSequence(*Preview, Face, Camera, *Animation, *Audio, Error))
+    const bool bConfigured = PlacedStage
+        ? ConfigurePlacedPreview(*Preview, *PlacedStage, *Animation, *Audio, Error)
+        : ConfigurePreviewSequence(*Preview, Mesh, *Animation, *Audio, Error);
+    if (!bConfigured)
     {
         Preview->ClearFlags(RF_Public | RF_Standalone);
         Preview->MarkAsGarbage();
@@ -382,7 +399,7 @@ ULevelSequence* SaveLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, U
     return Preview;
 }
 
-bool OpenPreview(ULevelSequence& Preview, USkeletalMeshComponent& Face)
+bool OpenPreview(ULevelSequence& Preview)
 {
     if (!ULevelSequenceEditorBlueprintLibrary::OpenLevelSequence(&Preview))
     {
@@ -392,99 +409,19 @@ bool OpenPreview(ULevelSequence& Preview, USkeletalMeshComponent& Face)
     ULevelSequenceEditorBlueprintLibrary::SetLocalPosition(FMovieSceneSequencePlaybackParams(FFrameTime(0),
         EUpdatePositionMethod::Jump));
     ULevelSequenceEditorBlueprintLibrary::SetLockCameraCutToViewport(true);
-    EnableEditorFaceAnimation(Face);
+    RefreshPreviewFace();
     ULevelSequenceEditorBlueprintLibrary::Play();
     return true;
 }
-}
 
-ELevelStageResult FindLevelStage(const USkeletalMesh& Mesh, FLevelStage& Out, FString& Error)
+bool InitializePreview(ULevelSequence& Preview, const USkeletalMesh* Mesh,
+    const UAnimSequence& Animation, const USoundWave& Audio, FString& Error)
 {
-    Out = FLevelStage();
-    UWorld* World = EditorWorld();
-    if (!World || (GEditor && GEditor->PlayWorld))
-    {
-        Error = TEXT("Open a level in the editor and leave Play In Editor first.");
-        return ELevelStageResult::Absent;
-    }
-
-    TArray<USkeletalMeshComponent*> Matches;
-    for (TActorIterator<AActor> It(World); It; ++It)
-    {
-        TInlineComponentArray<USkeletalMeshComponent*> Components(*It);
-        for (USkeletalMeshComponent* Component : Components)
-        {
-            if (Component->GetSkeletalMeshAsset() == &Mesh)
-            {
-                Matches.Add(Component);
-            }
-        }
-    }
-    if (Matches.IsEmpty())
-    {
-        Error = TEXT("The open level has no actor using this skeletal mesh.");
-        return ELevelStageResult::Absent;
-    }
-
-    TArray<USkeletalMeshComponent*> Selected;
-    for (USkeletalMeshComponent* Component : Matches)
-    {
-        if (Component->GetOwner() && IsSelected(*Component->GetOwner()))
-        {
-            Selected.Add(Component);
-        }
-    }
-    const TArray<USkeletalMeshComponent*>& Candidates = Selected.IsEmpty() ? Matches : Selected;
-    USkeletalMeshComponent* Face = nullptr;
-    if (Candidates.Num() == 1)
-    {
-        Face = Candidates[0];
-    }
-    else
-    {
-        for (USkeletalMeshComponent* Component : Candidates)
-        {
-            if (Component->GetFName() == FaceComponentName)
-            {
-                if (Face)
-                {
-                    Error = TEXT("Several characters use this mesh. Select the actor to preview.");
-                    return ELevelStageResult::Ambiguous;
-                }
-                Face = Component;
-            }
-        }
-        if (!Face)
-        {
-            Error = TEXT("Several characters use this mesh. Select the actor to preview.");
-            return ELevelStageResult::Ambiguous;
-        }
-    }
-
-    ACameraActor* Camera = FindPreviewCamera(*World, Face->GetComponentLocation());
-    if (!Camera)
-    {
-        Error = TEXT("The open level has no camera actor.");
-        return ELevelStageResult::Absent;
-    }
-
-    Out.Face = Face;
-    Out.Camera = Camera;
-    Error.Reset();
-    return ELevelStageResult::Ready;
-}
-
-bool ConfigurePreviewSequence(ULevelSequence& Preview, USkeletalMeshComponent& Face, ACameraActor& Camera,
-    UAnimSequence& Animation, USoundWave& Audio, FString& Error)
-{
-    AActor* Character = Face.GetOwner();
-    UWorld* World = Character ? Character->GetWorld() : nullptr;
-    const USkeletalMesh* Mesh = Face.GetSkeletalMeshAsset();
-    if (!World || World != Camera.GetWorld() || !Mesh || !Mesh->GetSkeleton() ||
+    if (!Mesh || !Mesh->GetSkeleton() ||
         Animation.GetSkeleton() != Mesh->GetSkeleton() || Audio.GetDuration() <= 0.f ||
         Animation.GetPlayLength() <= 0.f)
     {
-        Error = TEXT("Preview needs a face component, camera, matching face animation, and sound.");
+        Error = TEXT("Preview needs a skeletal mesh, matching animation, and sound.");
         return false;
     }
 
@@ -496,17 +433,15 @@ bool ConfigurePreviewSequence(ULevelSequence& Preview, USkeletalMeshComponent& F
     const int32 End = FMath::CeilToInt(TickRate.AsDecimal() * FMath::Max(Audio.GetDuration(), Animation.GetPlayLength()));
     Scene->SetPlaybackRange(FFrameNumber(0), End);
 
-    const FGuid ActorId = Scene->AddPossessable(Character->GetActorLabel(), Character->GetClass());
-    Preview.BindPossessableObject(ActorId, *Character, World);
-    const FGuid FaceId = Scene->AddPossessable(TEXT("Face"), Face.GetClass());
-    Scene->FindPossessable(FaceId)->SetParent(ActorId, Scene);
-    Preview.BindPossessableObject(FaceId, Face, Character);
-    const FGuid CameraId = Scene->AddPossessable(Camera.GetActorLabel(), Camera.GetClass());
-    Preview.BindPossessableObject(CameraId, Camera, World);
+    return true;
+}
 
-    auto* AnimationTrack = Scene->AddTrack<UMovieSceneSkeletalAnimationTrack>(FaceId);
-    auto* AudioTrack = Scene->AddTrack<UMovieSceneAudioTrack>();
-    auto* CutTrack = Cast<UMovieSceneCameraCutTrack>(Scene->AddCameraCutTrack(UMovieSceneCameraCutTrack::StaticClass()));
+bool AddPreviewTracks(UMovieScene& Scene, const FGuid& MeshId, const FGuid& CameraId,
+    UAnimSequence& Animation, USoundWave& Audio, FString& Error)
+{
+    auto* AnimationTrack = Scene.AddTrack<UMovieSceneSkeletalAnimationTrack>(MeshId);
+    auto* AudioTrack = Scene.AddTrack<UMovieSceneAudioTrack>();
+    auto* CutTrack = Cast<UMovieSceneCameraCutTrack>(Scene.AddCameraCutTrack(UMovieSceneCameraCutTrack::StaticClass()));
     if (!AnimationTrack || !AudioTrack || !CutTrack)
     {
         Error = TEXT("Sequencer could not create the camera, face or audio track.");
@@ -521,32 +456,65 @@ bool ConfigurePreviewSequence(ULevelSequence& Preview, USkeletalMeshComponent& F
         return false;
     }
     AnimationSection->Params.bForceCustomMode = true;
-    Cut->SetRange(Scene->GetPlaybackRange());
+    Cut->SetRange(Scene.GetPlaybackRange());
     Error.Reset();
     return true;
 }
 
-namespace
+bool ConfigurePlacedPreview(ULevelSequence& Preview, const FPlacedPreviewStage& Stage,
+    UAnimSequence& Animation, USoundWave& Audio, FString& Error)
 {
-bool OpenStagedPreview(const FString& Wav, UAILipSyncRigMap* RigMap, USkeletalMesh& Mesh, FString& Error,
-    const FClip* Clip, const FInferenceParameters* Parameters, USoundWave* SourceAudio, const FQaBundle* Qa,
-    const TCHAR* OpenError)
-{
-    FLevelStage Stage;
-    if (FindLevelStage(Mesh, Stage, Error) != ELevelStageResult::Ready)
+    AActor* Character = Stage.Face.GetOwner();
+    UWorld* World = Character ? Character->GetWorld() : nullptr;
+    if (!World || World != Stage.Camera.GetWorld())
+    {
+        Error = TEXT("The authored preview needs a character and camera in the same world.");
+        return false;
+    }
+    if (!InitializePreview(Preview, Stage.Face.GetSkeletalMeshAsset(), Animation, Audio, Error))
     {
         return false;
     }
-    TStrongObjectPtr<UAILipSyncRigMap> KeepMap(RigMap);
-    TStrongObjectPtr<USkeletalMesh> KeepMesh(&Mesh);
-    TStrongObjectPtr<USkeletalMeshComponent> Face(Stage.Face);
-    TStrongObjectPtr<ACameraActor> Camera(Stage.Camera);
-    ULevelSequence* Preview = SaveLevelPreview(Wav, RigMap, *Face, *Camera, Error, Clip, Parameters, SourceAudio, Qa);
+    UMovieScene* Scene = Preview.GetMovieScene();
+    const FGuid ActorId = Scene->AddPossessable(Character->GetActorLabel(), Character->GetClass());
+    Preview.BindPossessableObject(ActorId, *Character, World);
+    const FGuid FaceId = Scene->AddPossessable(TEXT("Face"), Stage.Face.GetClass());
+    Scene->FindPossessable(FaceId)->SetParent(ActorId, Scene);
+    Preview.BindPossessableObject(FaceId, Stage.Face, Character);
+    const FGuid CameraId = Scene->AddPossessable(Stage.Camera.GetActorLabel(), Stage.Camera.GetClass());
+    Preview.BindPossessableObject(CameraId, Stage.Camera, World);
+    return AddPreviewTracks(*Scene, FaceId, CameraId, Animation, Audio, Error);
+}
+
+FGuid AddPreviewSpawnable(UMovieScene& Scene, const TCHAR* Name, AActor& Template)
+{
+    const FGuid Id = Scene.AddSpawnable(Name, Template);
+    auto* Track = Scene.AddTrack<UMovieSceneSpawnTrack>(Id);
+    if (!Track)
+    {
+        return {};
+    }
+    UMovieSceneSection* Section = Track->CreateNewSection();
+    Section->SetRange(Scene.GetPlaybackRange());
+    Track->AddSection(*Section);
+    return Id;
+}
+
+bool OpenGeneratedPreview(const FString& Wav, UAILipSyncRigMap* RigMap, USkeletalMesh& Mesh, FString& Error,
+    const FClip* Clip, const FInferenceParameters* Parameters, USoundWave* SourceAudio, const FQaBundle* Qa,
+    const TCHAR* OpenError)
+{
+    if (!EditorWorld() || GEditor->PlayWorld)
+    {
+        Error = TEXT("请先打开一个编辑器关卡并退出游戏运行状态。关卡可以为空。");
+        return false;
+    }
+    ULevelSequence* Preview = SaveLevelPreview(Wav, RigMap, Mesh, Error, Clip, Parameters, SourceAudio, Qa);
     if (!Preview)
     {
         return false;
     }
-    if (!FApp::IsUnattended() && !OpenPreview(*Preview, *Face))
+    if (!FApp::IsUnattended() && !OpenPreview(*Preview))
     {
         Error = OpenError;
         return false;
@@ -577,25 +545,85 @@ bool LoadHeldLevel(const FString& ReportPath, FQaBundle& Bundle, FHeldLevel& Lev
 }
 }
 
+bool ConfigurePreviewSequence(ULevelSequence& Preview, USkeletalMesh& Mesh,
+    UAnimSequence& Animation, USoundWave& Audio, FString& Error)
+{
+    if (!InitializePreview(Preview, &Mesh, Animation, Audio, Error))
+    {
+        return false;
+    }
+    UMovieScene& Scene = *Preview.GetMovieScene();
+    // These are serialized actor templates, not actors placed in the editor world.
+    auto* MeshActor = NewObject<ASkeletalMeshActor>(&Scene, TEXT("LipSyncMeshTemplate"), RF_Transactional);
+    auto* Camera = NewObject<ACameraActor>(&Scene, TEXT("LipSyncCameraTemplate"), RF_Transactional);
+    auto* Light = NewObject<ADirectionalLight>(&Scene, TEXT("LipSyncLightTemplate"), RF_Transactional);
+
+    constexpr double CameraFov = 35.0;
+    constexpr double AspectRatio = 16.0 / 9.0;
+    const FBoxSphereBounds Bounds = Mesh.GetBounds();
+    const double HalfVerticalFov = FMath::Atan(FMath::Tan(FMath::DegreesToRadians(CameraFov / 2.0)) / AspectRatio);
+    const double Distance = FMath::Max(Bounds.SphereRadius * 1.1 / FMath::Sin(HalfVerticalFov), Bounds.SphereRadius + 20.0);
+    // Keep the preview clear of typical level geometry; it has no dependency on the active viewport.
+    const FVector Focus(0.0, 0.0, 10000.0);
+    const FVector ViewDirection = Mesh.GetHasCustomDefaultEditorCamera()
+        ? Mesh.GetDefaultEditorCameraRotation().Vector() : FVector(-1.0, 0.0, -0.05).GetSafeNormal();
+    const FVector CameraOffset = -ViewDirection * Distance;
+    const FRotator ViewRotation = (-CameraOffset).Rotation();
+    auto* Component = MeshActor->GetSkeletalMeshComponent();
+    MeshActor->Tags.Add(GeneratedPreviewTag);
+    Component->SetSkeletalMesh(&Mesh);
+    Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Component->SetRelativeLocation_Direct(Focus - Bounds.Origin);
+    // Keep the preview light off the surrounding scene.
+    Component->SetLightingChannels(false, false, true);
+
+    Camera->GetRootComponent()->SetRelativeLocation_Direct(Focus + CameraOffset);
+    Camera->GetRootComponent()->SetRelativeRotation_Direct(ViewRotation);
+    Camera->GetCameraComponent()->SetFieldOfView(CameraFov);
+    Camera->GetCameraComponent()->SetAspectRatio(AspectRatio);
+    Camera->GetCameraComponent()->SetConstraintAspectRatio(true);
+
+    Light->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+    Light->GetRootComponent()->SetRelativeLocation_Direct(Focus + CameraOffset);
+    Light->GetRootComponent()->SetRelativeRotation_Direct(ViewRotation + FRotator(-18.0, 20.0, 0.0));
+    Light->GetLightComponent()->SetLightingChannels(false, false, true);
+    Light->GetLightComponent()->SetIntensity(8.0f);
+    Light->GetLightComponent()->SetCastShadows(false);
+
+    const FGuid MeshId = AddPreviewSpawnable(Scene, TEXT("Preview Mesh"), *MeshActor);
+    const FGuid CameraId = AddPreviewSpawnable(Scene, TEXT("Preview Camera"), *Camera);
+    const FGuid LightId = AddPreviewSpawnable(Scene, TEXT("Preview Light"), *Light);
+    if (!MeshId.IsValid() || !CameraId.IsValid() || !LightId.IsValid())
+    {
+        Error = TEXT("Sequencer could not create the preview mesh, camera, or light.");
+        return false;
+    }
+    return AddPreviewTracks(Scene, MeshId, CameraId, Animation, Audio, Error);
+}
+
 bool GenerateAndOpenLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, USkeletalMesh& Mesh, FString& Error,
     const FInferenceParameters* Parameters, USoundWave* SourceAudio)
 {
-    return OpenStagedPreview(Wav, RigMap, Mesh, Error, nullptr, Parameters, SourceAudio, nullptr,
+    return OpenGeneratedPreview(Wav, RigMap, Mesh, Error, nullptr, Parameters, SourceAudio, nullptr,
         TEXT("The assets were saved, but Unreal could not open their Level Sequence."));
 }
 
 bool OpenQaPreview(const FString& ReportPath, UAILipSyncRigMap* RigMap, USkeletalMesh& Mesh, FQaBundle& Bundle, FString& Error)
 {
-    return LoadQaBundle(ReportPath, Bundle, Error) && OpenStagedPreview(Bundle.Wav, RigMap, Mesh, Error,
+    return LoadQaBundle(ReportPath, Bundle, Error) && OpenGeneratedPreview(Bundle.Wav, RigMap, Mesh, Error,
         &Bundle.Clip, nullptr, nullptr, &Bundle, TEXT("质检预览已保存，但未能打开 Sequencer。"));
 }
 
 ULevelSequence* BuildOpenLevelQaPreview(const FString& ReportPath, FQaBundle& Bundle, FString& Error)
 {
     FHeldLevel Level;
-    return LoadHeldLevel(ReportPath, Bundle, Level, Error)
-        ? SaveLevelPreview(Bundle.Wav, Level.Map, *Level.Face, *Level.Camera, Error, &Bundle.Clip, nullptr, nullptr, &Bundle)
-        : nullptr;
+    if (!LoadHeldLevel(ReportPath, Bundle, Level, Error))
+    {
+        return nullptr;
+    }
+    const FPlacedPreviewStage Stage{*Level.Face, *Level.Camera};
+    return SaveLevelPreview(Bundle.Wav, Level.Map, *Level.Face->GetSkeletalMeshAsset(), Error,
+        &Bundle.Clip, nullptr, nullptr, &Bundle, &Stage);
 }
 
 bool ExportOpenLevelClosureQa(const FString& ReportPath, FString& Error)
@@ -637,8 +665,9 @@ ULevelSequence* BuildOpenLevelClosureQaPreview(const FString& ReportPath, const 
         Error = TEXT("Closure QA preview requires an aligned clip and a MetaHuman face pose.");
         return nullptr;
     }
-    return SaveLevelPreview(Bundle.Wav, Level.Map, *Level.Face, *Level.Camera, Error,
-        &Bundle.Clip, nullptr, nullptr, &Bundle, &Variant);
+    const FPlacedPreviewStage Stage{*Level.Face, *Level.Camera};
+    return SaveLevelPreview(Bundle.Wav, Level.Map, *Level.Face->GetSkeletalMeshAsset(), Error,
+        &Bundle.Clip, nullptr, nullptr, &Bundle, &Stage, &Variant);
 }
 
 void RefreshPreviewFace()
@@ -648,7 +677,7 @@ void RefreshPreviewFace()
         return;
     }
     const ULevelSequence* Preview = ULevelSequenceEditorBlueprintLibrary::GetCurrentLevelSequence();
-    if (!Preview || !Preview->GetPathName().StartsWith(TEXT("/Game/AILipSync/")))
+    if (!Preview)
     {
         return;
     }
@@ -660,18 +689,28 @@ void RefreshPreviewFace()
     {
         return;
     }
-    const UMovieScene* Scene = Preview->GetMovieScene();
+    UMovieScene* Scene = Preview->GetMovieScene();
     if (!Scene)
     {
         return;
     }
     bool bRefreshed = false;
     bool bAllReady = true;
+    const bool bAllowLegacyBindings = Preview->GetPathName().StartsWith(TEXT("/Game/AILipSync/"));
     for (const FMovieSceneBinding& Binding : Scene->GetBindings())
     {
         if (!Scene->FindTrack<UMovieSceneSkeletalAnimationTrack>(Binding.GetObjectGuid()))
         {
             continue;
+        }
+        if (!bAllowLegacyBindings)
+        {
+            const FMovieSceneSpawnable* Spawnable = Scene->FindSpawnable(Binding.GetObjectGuid());
+            const AActor* Template = Spawnable ? Cast<AActor>(Spawnable->GetObjectTemplate()) : nullptr;
+            if (!Template || !Template->ActorHasTag(GeneratedPreviewTag))
+            {
+                continue;
+            }
         }
         const TArray<UObject*> Objects = ULevelSequenceEditorBlueprintLibrary::GetBoundObjects(
             UE::MovieScene::FRelativeObjectBindingID(Binding.GetObjectGuid()));
@@ -679,12 +718,19 @@ void RefreshPreviewFace()
         for (UObject* Object : Objects)
         {
             auto* Face = Cast<USkeletalMeshComponent>(Object);
+            if (auto* Actor = Cast<ASkeletalMeshActor>(Object))
+            {
+                Face = Actor->GetSkeletalMeshComponent();
+            }
+            if (Face)
+            {
+                EnableEditorFaceAnimation(*Face);
+            }
             if (!Face || Face->GetAnimationMode() != EAnimationMode::AnimationCustomMode || !Face->GetAnimInstance())
             {
                 bAllReady = false;
                 continue;
             }
-            EnableEditorFaceAnimation(*Face);
             Face->HandleExistingParallelEvaluationTask(true, true);
             Face->TickAnimation(0.f, false);
             Face->RefreshBoneTransforms();

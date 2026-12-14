@@ -7,7 +7,6 @@
 #include "AILipSyncPreview.h"
 #include "AILipSyncQa.h"
 #include "AILipSyncSettings.h"
-#include "Animation/AnimSequence.h"
 #include "ContentBrowserModule.h"
 #include "DesktopPlatformModule.h"
 #include "IContentBrowserSingleton.h"
@@ -23,12 +22,9 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
-#include "Misc/SecureHash.h"
 #include "Modules/ModuleManager.h"
 #include "PropertyCustomizationHelpers.h"
 #include "Sound/SoundWave.h"
-#include "Subsystems/AssetEditorSubsystem.h"
-#include "UObject/MetaData.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/UnrealType.h"
 #include "Widgets/Docking/SDockTab.h"
@@ -238,74 +234,15 @@ bool GeneratePreview(const FPanelState& State, FText& Status, FString& Error)
             IFileManager::Get().Delete(*Wav, false, false, true);
         }
     };
-    const auto NoteConversion = [&]()
-    {
-        if (bConvertedWav)
-        {
-            Status = FText::Format(LOCTEXT("WavConverted", "{0}\n所选 WAV 已自动转为 16 kHz、单声道、16 位 PCM，源文件未修改。"), Status);
-        }
-    };
-    FLevelStage Stage;
-    FString StageError;
-    const ELevelStageResult StageResult = FindLevelStage(*Mesh, Stage, StageError);
-    if (StageResult == ELevelStageResult::Ambiguous)
-    {
-        Error = StageError;
-        return false;
-    }
-    if (StageResult == ELevelStageResult::Ready)
-    {
-        Status = LOCTEXT("SequenceFinished", "已保存动画和 Level Sequence，并在 Sequencer 中打开音画预览。");
-        const bool bReady = GenerateAndOpenLevelPreview(Wav, Map, *Mesh, Error, &State.Parameters, Sound.Get());
-        if (bReady)
-        {
-            NoteConversion();
-        }
-        return bReady;
-    }
-
-    const FMD5Hash Hash = FMD5Hash::HashFile(*Wav);
-    if (!Hash.IsValid())
-    {
-        Error = LOCTEXT("UnreadableWav", "无法读取所选 WAV。").ToString();
-        return false;
-    }
-    FString OutputFolder;
-    if (!ResolveAnimationOutputFolder(OutputFolder, Error))
+    if (!GenerateAndOpenLevelPreview(Wav, Map, *Mesh, Error, &State.Parameters, Sound.Get()))
     {
         return false;
     }
-    FClip Clip;
-    if (!RunBackend(Wav, Clip, Error, &State.Parameters))
+    Status = LOCTEXT("SequenceFinished", "已保存动画和 Level Sequence，并在 Sequencer 中打开音画预览。");
+    if (bConvertedWav)
     {
-        return false;
+        Status = FText::Format(LOCTEXT("WavConverted", "{0}\n所选 WAV 已自动转为 16 kHz、单声道、16 位 PCM，源文件未修改。"), Status);
     }
-    if (!GEditor || GEditor->PlayWorld || !IsValid(Mesh.Get()) || (Map && !IsValid(Map)))
-    {
-        Error = LOCTEXT("TargetChanged", "推理期间目标或编辑器状态发生变化，未创建动画。").ToString();
-        return false;
-    }
-    UAnimSequence* Sequence = BakeAsset(*Mesh, Map, Clip, Sound ? Sound->GetName() : Wav, Error, OutputFolder);
-    if (!Sequence)
-    {
-        return false;
-    }
-    UMetaData* Meta = Sequence->GetOutermost()->GetMetaData();
-    Meta->SetValue(Sequence, TEXT("AILipSync.AudioMD5"), *LexToString(Hash));
-    Meta->SetValue(Sequence, TEXT("AILipSync.Parameters"), *State.Parameters.ToJson());
-    if (Sound)
-    {
-        Meta->SetValue(Sequence, TEXT("AILipSync.SourceAudio"), *Sound->GetPathName());
-    }
-    const TArray<UObject*> Assets{Sequence};
-    GEditor->SyncBrowserToObjects(Assets);
-    UAssetEditorSubsystem* Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
-    const bool bOpened = Editors && Editors->OpenEditorForAsset(Sequence);
-    const FText Saved = bOpened ?
-        LOCTEXT("AssetFinished", "已打开动画预览。请保存动画及有改动的骨架资产。") :
-        LOCTEXT("AssetCreated", "动画已生成。可在内容浏览器中打开预览，确认后请保存。");
-    Status = FText::Format(LOCTEXT("AssetWithoutStage", "{0}\n当前关卡里没有匹配的角色和摄像机，因此没有建立 Sequencer。把角色和一台摄像机放进关卡后再生成，即可同步预览音画。"), Saved);
-    NoteConversion();
     return true;
 }
 
@@ -721,7 +658,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
             [
                 SNew(SButton).Text(LOCTEXT("Generate", "生成并预览"))
-                .ToolTipText(LOCTEXT("GenerateTip", "选择角色和音频后生成。关卡里放好角色和摄像机时，会打开 Sequencer。请在非游戏运行状态下使用。"))
+                .ToolTipText(LOCTEXT("GenerateTip", "选择网格和音频后生成。Sequencer 会临时生成网格、相机和灯光，无需布置关卡。请在非游戏运行状态下使用。"))
                 .IsEnabled_Lambda([State]
                 {
                     return State->bHasModel && GEditor && !GEditor->PlayWorld &&

@@ -13,10 +13,13 @@
 #include "Animation/SkeletalMeshActor.h"
 #include "Camera/CameraActor.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "LevelSequence.h"
+#include "LevelSequencePlayer.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -27,8 +30,15 @@
 #include "Misc/SecureHash.h"
 #include "MovieScene.h"
 #include "MovieSceneMarkedFrame.h"
+#include "MovieSceneSpawnable.h"
 #include "ReferenceSkeleton.h"
+#include "Sections/MovieSceneAudioSection.h"
+#include "Sections/MovieSceneCameraCutSection.h"
 #include "Sound/SoundWave.h"
+#include "Tracks/MovieSceneAudioTrack.h"
+#include "Tracks/MovieSceneCameraCutTrack.h"
+#include "Tracks/MovieSceneSkeletalAnimationTrack.h"
+#include "Tracks/MovieSceneSpawnTrack.h"
 
 using namespace AILipSync;
 
@@ -225,27 +235,114 @@ bool FAILipSyncMetaHumanPreviewTest::RunTest(const FString& Parameters)
         }
     }
 
-    auto* Wave = NewObject<USoundWave>();
-    Wave->Duration = 2.0f;
-    UWorld* World = UWorld::CreateWorld(EWorldType::EditorPreview, false, NAME_None, GetTransientPackage());
-    ON_SCOPE_EXIT { World->DestroyWorld(false); };
-    auto* Actor = World->SpawnActor<ASkeletalMeshActor>();
-    auto* Camera = World->SpawnActor<ACameraActor>();
-    if (!TestNotNull(TEXT("Test character"), Actor) || !TestNotNull(TEXT("Test camera"), Camera))
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAILipSyncSpawnablePreviewTest, "AILipSync.Core.SpawnablePreview",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAILipSyncSpawnablePreviewTest::RunTest(const FString& Parameters)
+{
+    auto* Mesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Engine/EngineMeshes/SkeletalCube.SkeletalCube"));
+    if (!TestNotNull(TEXT("Load a stock skeletal mesh with render data"), Mesh))
     {
         return false;
     }
-    auto* Face = Actor->GetSkeletalMeshComponent();
-    // This in-memory fixture deliberately has a Skeleton but no renderable geometry.
-    AddExpectedMessagePlain(TEXT("has no render data"), ELogVerbosity::Warning);
-    Face->SetSkeletalMesh(Mesh);
+    auto* Animation = NewObject<UAnimSequence>();
+    Animation->SetSkeleton(Mesh->GetSkeleton());
+    FClip Clip;
+    Clip.Fps = 30;
+    Clip.Frames.SetNum(3);
+    for (TArray<float>& Frame : Clip.Frames)
+    {
+        Frame.Init(0.0f, ChannelCount);
+    }
+    auto* Wave = NewObject<USoundWave>();
+    Wave->Duration = 2.0f;
     auto* Sequence = NewObject<ULevelSequence>();
-    if (!TestTrue(TEXT("Build sequence with face, audio and camera"), ConfigurePreviewSequence(*Sequence, *Face, *Camera, *Animation, *Wave, Error)))
+    FString Error;
+    if (!WriteCurves(*Animation, Clip, {}, Error) ||
+        !TestTrue(TEXT("Build a sequence without any level actors"), ConfigurePreviewSequence(*Sequence, *Mesh, *Animation, *Wave, Error)))
     {
         AddError(Error);
         return false;
     }
-    TestEqual(TEXT("Sequence includes full sound duration"), Sequence->GetMovieScene()->GetPlaybackRange().GetUpperBoundValue(), FFrameNumber(48000));
+    auto* Scene = Sequence->GetMovieScene();
+    TestEqual(TEXT("Sequence includes full sound duration"), Scene->GetPlaybackRange().GetUpperBoundValue(), FFrameNumber(48000));
+    TestEqual(TEXT("No bindings to placed actors"), Scene->GetPossessableCount(), 0);
+    TestEqual(TEXT("Mesh, camera, and light are spawned by Sequencer"), Scene->GetSpawnableCount(), 3);
+
+    FGuid MeshId, CameraId, LightId;
+    for (int32 Index = 0; Index < Scene->GetSpawnableCount(); ++Index)
+    {
+        const FMovieSceneSpawnable& Spawnable = Scene->GetSpawnable(Index);
+        const UObject* Template = Spawnable.GetObjectTemplate();
+        if (!TestNotNull(TEXT("Each spawnable has an actor template"), Template))
+        {
+            return false;
+        }
+        TestNotNull(TEXT("Each object has a Spawn track"), Scene->FindTrack<UMovieSceneSpawnTrack>(Spawnable.GetGuid()));
+        if (Template->IsA<ASkeletalMeshActor>()) { MeshId = Spawnable.GetGuid(); }
+        if (Template->IsA<ACameraActor>()) { CameraId = Spawnable.GetGuid(); }
+        if (Template->IsA<ADirectionalLight>()) { LightId = Spawnable.GetGuid(); }
+    }
+    auto* AnimTrack = Scene->FindTrack<UMovieSceneSkeletalAnimationTrack>(MeshId);
+    auto* AudioTrack = Scene->FindTrack<UMovieSceneAudioTrack>();
+    auto* CutTrack = Cast<UMovieSceneCameraCutTrack>(Scene->GetCameraCutTrack());
+    if (!TestTrue(TEXT("All three timeline tracks have one section"),
+        AnimTrack && AnimTrack->GetAllSections().Num() == 1 && AudioTrack && AudioTrack->GetAllSections().Num() == 1 &&
+        CutTrack && CutTrack->GetAllSections().Num() == 1))
+    {
+        return false;
+    }
+    const auto* AudioSection = CastChecked<UMovieSceneAudioSection>(AudioTrack->GetAllSections()[0]);
+    const auto* CameraCut = CastChecked<UMovieSceneCameraCutSection>(CutTrack->GetAllSections()[0]);
+    TestEqual(TEXT("Audio starts at frame zero"), AudioSection->GetInclusiveStartFrame(), FFrameNumber(0));
+    TestEqual(TEXT("Animation starts at frame zero"), AnimTrack->GetAllSections()[0]->GetInclusiveStartFrame(), FFrameNumber(0));
+    TestEqual(TEXT("Camera cut targets the spawned camera"), CameraCut->GetCameraBindingID().GetGuid(), CameraId);
+    TestTrue(TEXT("Audio track uses the source wave"), AudioSection->GetSound() == Wave);
+
+    // Exercise actual spawn/cleanup in a world with no stage. The stub wave has no PCM to play.
+    AudioTrack->SetEvalDisabled(true);
+    UWorld* World = UWorld::CreateWorld(EWorldType::EditorPreview, false, NAME_None, GetTransientPackage());
+    GEngine->CreateNewWorldContext(EWorldType::EditorPreview).SetCurrentWorld(World);
+    ON_SCOPE_EXIT
+    {
+        World->DestroyWorld(false);
+        GEngine->DestroyWorldContext(World);
+    };
+    ALevelSequenceActor* PlayerActor = nullptr;
+    ULevelSequencePlayer* Player = ULevelSequencePlayer::CreateLevelSequencePlayer(World, Sequence, {}, PlayerActor);
+    if (!TestNotNull(TEXT("Create an evaluation player"), Player))
+    {
+        return false;
+    }
+    Player->Play();
+    Player->SetPlaybackPosition(FMovieSceneSequencePlaybackParams(FFrameTime(1), EUpdatePositionMethod::Jump));
+    const auto MeshObjects = Player->GetBoundObjects(UE::MovieScene::FRelativeObjectBindingID(MeshId));
+    auto* MeshActor = MeshObjects.Num() == 1 ? Cast<ASkeletalMeshActor>(MeshObjects[0]) : nullptr;
+    if (TestNotNull(TEXT("Evaluation spawns the mesh actor"), MeshActor))
+    {
+        TestTrue(TEXT("Spawned actor uses the selected mesh"),
+            MeshActor->GetSkeletalMeshComponent()->GetSkeletalMeshAsset() == Mesh);
+        TestTrue(TEXT("Sequencer drives the spawned mesh's animation"),
+            MeshActor->GetSkeletalMeshComponent()->GetAnimationMode() == EAnimationMode::AnimationCustomMode);
+        TestTrue(TEXT("Spawned actor is not saved with the level"), MeshActor->HasAnyFlags(RF_Transient));
+    }
+    const auto CameraObjects = Player->GetBoundObjects(UE::MovieScene::FRelativeObjectBindingID(CameraId));
+    auto* Camera = CameraObjects.Num() == 1 ? Cast<ACameraActor>(CameraObjects[0]) : nullptr;
+    if (TestNotNull(TEXT("Evaluation spawns the camera"), Camera) && MeshActor)
+    {
+        const FVector MeshCenter = MeshActor->GetActorTransform().TransformPosition(Mesh->GetBounds().Origin);
+        TestTrue(TEXT("Camera points at the preview bounds"),
+            Camera->GetActorForwardVector().Equals((MeshCenter - Camera->GetActorLocation()).GetSafeNormal(), 0.001));
+    }
+    const auto LightObjects = Player->GetBoundObjects(UE::MovieScene::FRelativeObjectBindingID(LightId));
+    auto* Light = LightObjects.Num() == 1 ? Cast<ADirectionalLight>(LightObjects[0]) : nullptr;
+    TestNotNull(TEXT("Evaluation spawns the light"), Light);
+    Player->Stop();
+    TestTrue(TEXT("Stopping the player removes the mesh, camera, and light"),
+        !IsValid(MeshActor) && !IsValid(Camera) && !IsValid(Light));
     return true;
 }
 

@@ -2,12 +2,10 @@
 
 #include "CoreMinimal.h"
 
-class ACameraActor;
 class UAILipSyncRigMap;
 class UAnimSequence;
 class ULevelSequence;
 class USkeletalMesh;
-class USkeletalMeshComponent;
 class USoundWave;
 
 namespace AILipSync
@@ -20,22 +18,9 @@ namespace AILipSync
     struct FInferenceParameters;
     struct FQaBundle;
 
-    struct FLevelStage
-    {
-        USkeletalMeshComponent* Face = nullptr;
-        ACameraActor* Camera = nullptr;
-    };
-
-    enum class ELevelStageResult : uint8
-    {
-        Ready,
-        Absent,
-        Ambiguous
-    };
-
-    ELevelStageResult FindLevelStage(const USkeletalMesh& Mesh, FLevelStage& Out, FString& Error);
-    bool ConfigurePreviewSequence(ULevelSequence& Preview, USkeletalMeshComponent& Face,
-        ACameraActor& Camera, UAnimSequence& Animation, USoundWave& Audio, FString& Error);
+    /** Builds a self-contained Sequencer stage from the target mesh without placing actors in a level. */
+    bool ConfigurePreviewSequence(ULevelSequence& Preview, USkeletalMesh& Mesh,
+        UAnimSequence& Animation, USoundWave& Audio, FString& Error);
     bool GenerateAndOpenLevelPreview(const FString& Wav, UAILipSyncRigMap* RigMap, USkeletalMesh& Mesh,
         FString& Error, const FInferenceParameters* Parameters, USoundWave* SourceAudio = nullptr);
     bool OpenQaPreview(const FString& ReportPath, UAILipSyncRigMap* RigMap, USkeletalMesh& Mesh,

@@ -13,7 +13,7 @@
 ## 快速开始
 
 1. **播放预烘焙样例。** 在装有 UE 5.5 的 Windows 上运行 `OpenDemo.cmd`，打开 `L_LipSyncDemo`。自定义 UE 安装路径可通过 `UE55_ROOT` 指定。首次启动若提示编译模块，安装 Visual Studio 2022 的 C++ 游戏开发工具链（可导入 [`.vsconfig`](.vsconfig)）。在内容浏览器的 `AILipSync/Demo/Sample` 中打开 `LS_Starter`，在 Sequencer 中播放。
-2. **生成口型动画。** 完成下方[本地推理配置](#本地推理配置)后，在样例关卡的工具栏点击 **AI Lip Sync**，打开 **AI 口型** 面板。
+2. **生成口型动画。** 完成下方[本地推理配置](#本地推理配置)后，打开任意编辑器关卡（也可以是空关卡），在工具栏点击 **AI Lip Sync**，打开 **AI 口型** 面板。
 
    ![UE 工具栏中的 AI Lip Sync 入口](Docs/images/toolbar-entry.png)
 
@@ -25,7 +25,7 @@
 
    ![在音频资产列表中搜索并选择 SW_Starter](Docs/images/generation-pick-audio.png)
 
-3. **检查音画同步。** 在 **Sequencer** 中沿时间轴播放或拖动播放头，对照音轨检查开口、闭唇和停顿。每次在动画序列目录下创建独立命名的资产，默认是 `/Game/AILipSync/Generated`（`Content/AILipSync/Generated`）。可在 **AI 口型** 面板的 **动画序列目录**，或 **项目设置 → 插件 → AI Lip Sync** 中修改。预览序列需要匹配的角色和摄像机；缺少任一项时，仅创建动画资产，需手动保存。
+3. **检查音画同步。** 在 **Sequencer** 中沿时间轴播放或拖动播放头，对照音轨检查开口、闭唇和停顿。每次在动画序列目录下创建独立命名的资产，默认是 `/Game/AILipSync/Generated`（`Content/AILipSync/Generated`）。可在 **AI 口型** 面板的 **动画序列目录**，或 **项目设置 → 插件 → AI Lip Sync** 中修改。Sequencer 临时生成所选的骨骼网格体、相机和灯光，不需要在关卡里摆放 Actor，也不会永久添加它们。若选择的是面部网格，预览仅显示该网格，不会自动拼装角色的身体、头发或服装。
 
    ![Sequencer 时间轴中的镜头画面、音频波形和 Face 轨道](Docs/images/sequencer-tracks.png)
 
@@ -99,7 +99,7 @@ CLI 输出 **60 fps 曲线 JSON**（`ailipsync.arkit52.v1`）。`channels` 定�
 
 [UE 插件](Plugins/AILipSyncPlugin/Source/AILipSyncEditor/Private/AILipSyncBake.cpp#L230) 将 ARKit 权重逐帧映射为目标曲线。直接映射模式支持同名 Morph Target 或显式配置的目标曲线。Taro 使用 `DA_MetaHumanFaceMap` 指定面部网格与 `mh_arkit_mapping_pose`，由 Pose Asset 将 ARKit 权重转换为 MetaHuman 原生 `CTRL_expressions_*` 控制值。一个 ARKit 通道可驱动多条控制曲线。
 
-插件将映射结果写为浮点关键帧，生成绑定目标面部 `Skeleton` 的 `AnimSequence`。播放时，MetaHuman RigLogic 根据原生控制曲线驱动面部变形。若关卡包含匹配的角色和摄像机，插件同时生成包含动画、原始音轨和镜头的 `Level Sequence`。
+插件将映射结果写为浮点关键帧，生成绑定目标面部 `Skeleton` 的 `AnimSequence`。播放时，MetaHuman RigLogic 根据原生控制曲线驱动面部变形。插件同时生成包含动画、音轨和镜头的 `Level Sequence`，角色网格、相机和灯光由序列在预览时临时生成。
 
 **跨角色复用。** ARKit 52 JSON 提供动作权重，面部绑定和形变由目标角色提供。更换角色或绑定时，可用同一份 JSON 重新映射并烘焙。下面是 [Taro 与 Ada 的同帧对照](#跨角色重映射案例taro--ada)。
 
