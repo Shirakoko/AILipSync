@@ -187,7 +187,7 @@ bool ResolveTarget(const FPanelState& State, TStrongObjectPtr<UObject>& TargetOb
     Mesh.Reset(Map ? Map->TargetMesh.LoadSynchronous() : Cast<USkeletalMesh>(TargetObject.Get()));
     if (!Mesh)
     {
-        Error = LOCTEXT("MissingTargetMesh", "请选择骨骼网格体，或在映射资产里设置目标网格体。").ToString();
+        Error = LOCTEXT("MissingTargetMesh", "请选择网格，或在映射里指定目标网格。").ToString();
         return false;
     }
     return ValidateRig(*Mesh, Map, Error);
@@ -238,10 +238,10 @@ bool GeneratePreview(const FPanelState& State, FText& Status, FString& Error)
     {
         return false;
     }
-    Status = LOCTEXT("SequenceFinished", "已保存动画和 Level Sequence，并在 Sequencer 中打开音画预览。");
+    Status = LOCTEXT("SequenceFinished", "已保存，并在 Sequencer 中打开。");
     if (bConvertedWav)
     {
-        Status = FText::Format(LOCTEXT("WavConverted", "{0}\n所选 WAV 已自动转为 16 kHz、单声道、16 位 PCM，源文件未修改。"), Status);
+        Status = FText::Format(LOCTEXT("WavConverted", "{0}\nWAV 已转为 16 kHz 单声道，源文件未改。"), Status);
     }
     return true;
 }
@@ -271,7 +271,7 @@ TSharedRef<SWidget> MakeOutputFolderRow(const TSharedRef<STextBlock>& Label)
 {
     const TSharedRef<TWeakPtr<SComboButton>> Button = MakeShared<TWeakPtr<SComboButton>>();
     const TSharedRef<SComboButton> Combo = SNew(SComboButton)
-        .ToolTipText(LOCTEXT("OutputFolderTip", "生成的 Animation Sequence 保存到此 Content 目录。默认 /Game/AILipSync/Generated。"))
+        .ToolTipText(LOCTEXT("OutputFolderTip", "动画保存目录，默认 /Game/AILipSync/Generated。"))
         .OnGetMenuContent_Lambda([Label, Button]
         {
             FContentBrowserModule& ContentBrowser = FModuleManager::LoadModuleChecked<FContentBrowserModule>(TEXT("ContentBrowser"));
@@ -327,7 +327,7 @@ TSharedRef<SWidget> MakeTargetRow(const TSharedRef<FPanelState>& State)
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
             [
                 SNew(SComboButton)
-                .ToolTipText(LOCTEXT("TargetKindTip", "选择角色资产类型，再在右侧选取对应资产。"))
+                .ToolTipText(LOCTEXT("TargetKindTip", "切换骨骼网格体或面部映射。"))
                 .OnGetMenuContent_Lambda([State]()
                 {
                     FMenuBuilder Menu(true, nullptr);
@@ -418,7 +418,7 @@ void ReadModelIntoPanel(const TSharedRef<FPanelState>& State, const TSharedRef<S
         ModelControls->AddSlot().AutoHeight().Padding(0, 4)
         [
             SNew(STextBlock).AutoWrapText(true)
-            .Text(FText::Format(LOCTEXT("Emotions", "模型：{0} | 情绪权重（0–1，应用于整段音频）"),
+            .Text(FText::Format(LOCTEXT("Emotions", "模型：{0} | 情绪 0–1"),
                 FText::FromString(State->Parameters.ModelId)))
         ];
         ModelControls->AddSlot().AutoHeight()[MakeControls(State, false)];
@@ -432,7 +432,7 @@ void ReadModelIntoPanel(const TSharedRef<FPanelState>& State, const TSharedRef<S
     }
     else
     {
-        State->Status = FText::Format(LOCTEXT("DescribeFailed", "无法读取模型参数。请确认模型目录里已有 network.trt，且 CUDA / TensorRT 位于 ThirdParty 或项目设置中填写的目录。\n{0}"),
+        State->Status = FText::Format(LOCTEXT("DescribeFailed", "无法读取模型。请确认 network.trt、CUDA 和 TensorRT。\n{0}"),
             FText::FromString(Error.Left(600)));
     }
 }
@@ -550,12 +550,12 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
             [
                 SNew(STextBlock).AutoWrapText(true)
                 .Text_Lambda([State] { return State->Wav.IsEmpty() ?
-                    LOCTEXT("SelectAudio", "或选择本地 WAV（生成时自动转为 16 kHz 单声道）") : FText::FromString(State->Wav); })
+                    LOCTEXT("SelectAudio", "或选择本地 WAV") : FText::FromString(State->Wav); })
             ]
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
             [
                 SNew(SButton).Text(LOCTEXT("Browse", "浏览 WAV…"))
-                .ToolTipText(LOCTEXT("BrowseTip", "Audio2Face 需要 16 kHz、单声道、16 位 PCM。其他采样率、声道或位深会在生成前自动转换，源文件不会被修改。"))
+                .ToolTipText(LOCTEXT("BrowseTip", "自动转为 16 kHz 单声道，不改源文件。"))
                 .OnClicked_Lambda([State, WeakTab]
                 {
                     TArray<FString> Files;
@@ -598,7 +598,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
             [
                 SNew(SButton).Text(LOCTEXT("Prepare", "准备模型…"))
-                .ToolTipText(LOCTEXT("PrepareTip", "选择目录并下载 Claire v2.3.1。已有的完整文件会跳过。network.trt 仍需本机 TensorRT 生成。"))
+                .ToolTipText(LOCTEXT("PrepareTip", "下载 Claire 到所选目录。network.trt 需本机生成。"))
                 .OnClicked_Lambda([State, WeakTab]
                 {
                     IDesktopPlatform* Desktop = FDesktopPlatformModule::Get();
@@ -633,7 +633,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
             [
                 SNew(SButton).Text(LOCTEXT("Settings", "后端设置…"))
-                .ToolTipText(LOCTEXT("SettingsTip", "修改后端程序、模型或 CUDA / TensorRT 目录后，已打开的面板会重新读取模型参数。"))
+                .ToolTipText(LOCTEXT("SettingsTip", "更改后会重新读取模型。"))
                 .OnClicked_Lambda([]
                 {
                     if (ISettingsModule* Settings = FModuleManager::LoadModulePtr<ISettingsModule>(TEXT("Settings")))
@@ -658,7 +658,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
             [
                 SNew(SButton).Text(LOCTEXT("Generate", "生成并预览"))
-                .ToolTipText(LOCTEXT("GenerateTip", "选择网格和音频后生成。Sequencer 会临时生成网格、相机和灯光，无需布置关卡。请在非游戏运行状态下使用。"))
+                .ToolTipText(LOCTEXT("GenerateTip", "生成口型并在 Sequencer 预览。关卡可为空，需退出游戏运行。"))
                 .IsEnabled_Lambda([State]
                 {
                     return State->bHasModel && GEditor && !GEditor->PlayWorld &&
@@ -667,7 +667,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
                 .OnClicked_Lambda([State]
                 {
                     const FBusyScope Busy(State);
-                    State->Status = LOCTEXT("Running", "正在使用本机 GPU 生成口型……");
+                    State->Status = LOCTEXT("Running", "正在生成口型……");
                     FString Error;
                     FText Result;
                     if (GeneratePreview(*State, Result, Error))
@@ -690,7 +690,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).HAlign(HAlign_Right)
             [
                 SNew(SButton).Text(LOCTEXT("QaPreview", "打开质检预览…"))
-                .ToolTipText(LOCTEXT("QaPreviewTip", "用当前角色加载离线报告，在 Sequencer 里查看时间标记。不重新推理。"))
+                .ToolTipText(LOCTEXT("QaPreviewTip", "打开离线质检标记，不重新推理。"))
                 .IsEnabled_Lambda([State] { return GEditor && !GEditor->PlayWorld && State->Target.IsValid(); })
                 .OnClicked_Lambda([State, WeakTab]
                 {
@@ -716,7 +716,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
                         {
                             RememberQaReportDirectory(Files[0]);
                             State->Status = Bundle.bAligned ? FText::GetEmpty() :
-                                LOCTEXT("QaUnassessed", "预览已打开，但台词未成功对齐；没有标记不代表口型通过。");
+                                LOCTEXT("QaUnassessed", "预览已打开。台词未对齐，无标记不算通过。");
                         }
                     }
                     return FReply::Handled();
@@ -746,7 +746,7 @@ TSharedRef<SDockTab> SpawnInferenceTab(const FSpawnTabArgs&)
                 {
                     State->bReloadRequested = true;
                     State->bHasModel = false;
-                    State->Status = LOCTEXT("SettingsPending", "后端设置已更新，切回本面板时会读取模型参数。");
+                    State->Status = LOCTEXT("SettingsPending", "设置已更新，回到面板后重新读取。");
                     if (const TSharedPtr<SVerticalBox> Controls = State->ModelControls.Pin())
                     {
                         Controls->ClearChildren();

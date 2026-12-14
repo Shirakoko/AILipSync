@@ -88,7 +88,7 @@ bool DownloadClaireFiles(const FString& Directory, FString& Message, bool& bEngi
     const FString Curl = FPlatformMisc::GetEnvironmentVariable(TEXT("SystemRoot")) / TEXT("System32/curl.exe");
     if (!FPaths::FileExists(Curl))
     {
-        Message = TEXT("找不到 Windows 自带的 curl.exe，无法下载 Claire 模型。");
+        Message = TEXT("找不到 curl.exe，无法下载。");
         return false;
     }
 
@@ -148,7 +148,7 @@ bool DownloadClaireFiles(const FString& Directory, FString& Message, bool& bEngi
     const FString ModelPath = Target / TEXT("model.json");
     if (!FFileHelper::LoadFileToString(ModelJson, *ModelPath) || !ModelJson.Contains(TEXT("\"networkPath\"")))
     {
-        Message = TEXT("下载结果里的 model.json 不是 Claire 回归模型配置。");
+        Message = TEXT("model.json 不是 Claire 配置。");
         return false;
     }
 
@@ -167,11 +167,11 @@ bool DownloadClaireFiles(const FString& Directory, FString& Message, bool& bEngi
     }
     else if (FPaths::FileExists(Runner))
     {
-        Message = FString::Printf(TEXT("模型文件已下载到 %s，并已写入后端设置。还需要用 TensorRT 在该目录生成 network.trt，放在 model.json 旁边后才能推理。"), *Target);
+        Message = FString::Printf(TEXT("已下载到 %s。请在该目录生成 network.trt 后再推理。"), *Target);
     }
     else
     {
-        Message = FString::Printf(TEXT("模型文件已下载到 %s，并已写入模型路径。推理程序尚未编译到插件的 ThirdParty/Win64。另外需要用 TensorRT 在该目录生成 network.trt 后才能推理。"), *Target);
+        Message = FString::Printf(TEXT("已下载到 %s。推理程序未编译，且还需要 network.trt。"), *Target);
     }
     return true;
 }

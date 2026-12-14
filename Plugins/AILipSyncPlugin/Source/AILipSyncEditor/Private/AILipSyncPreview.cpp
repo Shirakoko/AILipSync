@@ -76,7 +76,7 @@ bool ResolveAnimationOutputFolder(FString& OutFolder, FString& Error)
     if (Path != TEXT("/Game") && !FPackageName::IsValidLongPackageName(Path, false, &Reason))
     {
         Error = Reason.IsEmpty()
-            ? FString::Printf(TEXT("动画序列目录“%s”无效。请选择 Content 下的文件夹，例如 /Game/AILipSync/Generated。"), *Raw)
+            ? FString::Printf(TEXT("动画序列目录“%s”无效。请选 Content 下的文件夹，例如 /Game/AILipSync/Generated。"), *Raw)
             : FString::Printf(TEXT("动画序列目录“%s”无效：%s"), *Raw, *Reason.ToString());
         return false;
     }
@@ -506,7 +506,7 @@ bool OpenGeneratedPreview(const FString& Wav, UAILipSyncRigMap* RigMap, USkeleta
 {
     if (!EditorWorld() || GEditor->PlayWorld)
     {
-        Error = TEXT("请先打开一个编辑器关卡并退出游戏运行状态。关卡可以为空。");
+        Error = TEXT("请先打开关卡并退出游戏运行。关卡可为空。");
         return false;
     }
     ULevelSequence* Preview = SaveLevelPreview(Wav, RigMap, Mesh, Error, Clip, Parameters, SourceAudio, Qa);

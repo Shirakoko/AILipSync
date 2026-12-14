@@ -34,7 +34,7 @@ public:
     int32 TimeoutSeconds = 300;
 
     /** Content folder for generated Animation Sequences. Empty uses /Game/AILipSync/Generated. */
-    UPROPERTY(Config, EditAnywhere, Category = "生成", meta = (DisplayName = "动画序列目录", ContentDir, ToolTip = "生成的 Animation Sequence 写入此 Content 目录。留空则使用 /Game/AILipSync/Generated（即 Content/AILipSync/Generated）。"))
+    UPROPERTY(Config, EditAnywhere, Category = "生成", meta = (DisplayName = "动画序列目录", ContentDir, ToolTip = "动画的 Content 目录。留空为 /Game/AILipSync/Generated。"))
     FDirectoryPath AnimationSequenceDirectory;
 
     virtual void PostInitProperties() override

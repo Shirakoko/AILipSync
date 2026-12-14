@@ -95,7 +95,7 @@ bool MakeInferenceWav(TArrayView<const int16> PCM, int32 SampleRate, int32 Chann
     Error.Reset();
     if (SampleRate <= 0 || (Channels != 1 && Channels != 2) || PCM.Num() % Channels != 0)
     {
-        Error = TEXT("请使用带有已导入 PCM 的单声道或立体声 Sound Wave。");
+        Error = TEXT("请使用单声道或立体声 Sound Wave。");
         return false;
     }
     const int32 Frames = PCM.Num() / Channels;
@@ -156,7 +156,7 @@ bool WriteInferenceWav(const USoundWave& Sound, FString& Path, FString& Error)
     uint16 Channels = 0;
     if (!Sound.GetImportedSoundWaveData(PCM, Rate, Channels) || PCM.Num() % sizeof(int16) != 0)
     {
-        Error = TEXT("这个 Sound Wave 没有可读的导入音频。请重新导入，或改用「浏览 WAV」。");
+        Error = TEXT("这个音频没有可读数据。请重新导入，或改用「浏览 WAV」。");
         return false;
     }
     TArray<uint8> Wav;
@@ -220,7 +220,7 @@ bool PrepareInferenceWavFile(const FString& SourcePath, FString& PreparedPath, b
     }
     if (!Info.IsFormatUncompressed())
     {
-        Error = TEXT("只支持未压缩的 PCM 或 32 位浮点 WAV，不能直接使用 ADPCM 等压缩格式。");
+        Error = TEXT("只支持 PCM 或 32 位浮点 WAV。");
         return false;
     }
     const int32 Channels = *Info.pChannels;

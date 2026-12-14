@@ -237,7 +237,7 @@ bool ResolveBackend(FString& Exe, FString& Model, FString& Error)
     Exe = FirstExistingFile({ConfiguredExe, PluginRunnerPath()});
     if (Exe.IsEmpty() || !FPaths::GetExtension(Exe).Equals(TEXT("exe"), ESearchCase::IgnoreCase))
     {
-        Error = TEXT("找不到推理程序。请编译 Audio2Face CLI，输出位于插件的 ThirdParty/Win64/AILipSyncAudio2Face.exe。也可在项目设置 → 插件 → AI Lip Sync 中指定后端程序。");
+        Error = TEXT("找不到推理程序。请编译到插件的 ThirdParty/Win64，或在项目设置中指定。");
         return false;
     }
     if (!Settings->Model.IsEmpty())
@@ -337,7 +337,7 @@ bool LaunchBackend(const FString& Exe, const FString& Args, bool bInference, FSt
     {
         if (ExitCode == static_cast<int32>(0xC0000135u) || ExitCode == static_cast<int32>(0xC000007Bu))
         {
-            Error = TEXT("找不到 CUDA 或 TensorRT 运行库。请将 CUDA 12.9 放到 ThirdParty/CUDA-12.9，将 TensorRT 10.13 放到 ThirdParty/TensorRT-10.13.3.9，或在项目设置 → 插件 → AI Lip Sync 中填写这两个目录。");
+            Error = TEXT("找不到 CUDA 或 TensorRT。默认放在 ThirdParty/CUDA-12.9 和 ThirdParty/TensorRT-10.13.3.9，也可在项目设置中填写。");
         }
         else
         {
@@ -373,7 +373,7 @@ bool DescribeBackend(FInferenceParameters& Parameters, FString& Error)
     }
     if (!FPaths::FileExists(Model))
     {
-        Error = TEXT("找不到 Claire 的 model.json。请在 AI 口型面板点击「准备模型…」，或在项目设置中填写模型路径。");
+        Error = TEXT("找不到 model.json。请点「准备模型…」，或在项目设置中填写路径。");
         return false;
     }
     if (!MakeOutputPath(Output, Error))
@@ -426,7 +426,7 @@ bool RunBackend(const FString& AudioPath, FClip& Clip, FString& Error, const FIn
     }
     if (Parameters && Parameters->ModelPath != Model)
     {
-        Error = TEXT("后端设置已变更，面板正在重新读取模型参数。请稍后再生成。");
+        Error = TEXT("正在重新读取模型，请稍后再生成。");
         return false;
     }
     FString Args = TEXT("--input ") + QuoteArg(FPaths::ConvertRelativePathToFull(AudioPath)) +

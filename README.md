@@ -6,7 +6,7 @@
 
 ## 实际项目效果
 
-同一句原声、同一个 Rex 正脸镜头，对比 AI Lip Sync 的四种口型：中性、愤怒（100%）、喜悦（100%）和喘息（100%）。四版均由 Sequencer 临时生成；当前角色映射只驱动嘴部，眉眼不参与对比。[打开情绪对比视频（MP4）](Docs/videos/project-lipsync-demo.mp4)
+同一句原声、同一个 Rex 正脸镜头，在纯黑背景上从左到右对比中性、愤怒（100%）、喜悦（100%）和喘息（100%）。四版均由 Sequencer 临时生成，Rex 的自定义映射同时驱动眉眼和嘴部，可看到压眉、抬眉和嘴角变化。[打开情绪对比视频（MP4，4.2 秒）](Docs/videos/project-lipsync-demo.mp4)
 
 <video controls playsinline preload="none" width="768" height="224" src="./Docs/videos/project-lipsync-demo.mp4"></video>
 
