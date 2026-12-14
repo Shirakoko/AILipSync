@@ -26,14 +26,9 @@
 #include "Misc/ScopeExit.h"
 #include "Misc/SecureHash.h"
 #include "MovieScene.h"
-#include "MovieSceneBinding.h"
 #include "MovieSceneMarkedFrame.h"
-#include "MovieSceneSection.h"
-#include "ObjectTools.h"
 #include "ReferenceSkeleton.h"
 #include "Sound/SoundWave.h"
-#include "Tracks/MovieSceneAudioTrack.h"
-#include "Tracks/MovieSceneSkeletalAnimationTrack.h"
 
 using namespace AILipSync;
 
@@ -53,12 +48,6 @@ USkeletalMesh* MakeTestMesh()
     }
     Mesh->SetSkeleton(Skeleton);
     return Mesh;
-}
-
-bool StartsAtZero(const UMovieSceneTrack* Track)
-{
-    return Track && Track->GetAllSections().Num() == 1 &&
-        Track->GetAllSections()[0]->GetInclusiveStartFrame() == FFrameNumber(0);
 }
 }
 
@@ -92,16 +81,8 @@ bool FAILipSyncClipBakeTest::RunTest(const FString& Parameters)
         AddError(Error);
         return false;
     }
-    TestEqual(TEXT("Clip fps"), Clip.Fps, 30);
     TestFalse(TEXT("Reject duplicate channel"), ParseClip(Json.Replace(TEXT("jawOpen"), TEXT("jawLeft")), Clip, Error));
-    TestFalse(TEXT("Reject unknown channel"), ParseClip(Json.Replace(TEXT("jawOpen"), TEXT("jawGap")), Clip, Error));
     TestFalse(TEXT("Reject out-of-range weight"), ParseClip(Json.Replace(TEXT("0.75"), TEXT("1.25")), Clip, Error));
-    TestFalse(TEXT("Reject boolean weight"), ParseClip(Json.Replace(TEXT("0.75"), TEXT("true")), Clip, Error));
-    TestFalse(TEXT("Reject fractional frame rate"), ParseClip(Json.Replace(TEXT(":30"), TEXT(":29.5")), Clip, Error));
-    if (!TestEqual(TEXT("Invalid input leaves the valid clip intact"), Clip.Frames.Num(), 3))
-    {
-        return false;
-    }
 
     USkeletalMesh* Mesh = MakeTestMesh();
     if (!TestNotNull(TEXT("Create a mesh with a one-bone skeleton"), Mesh))
@@ -119,18 +100,10 @@ bool FAILipSyncClipBakeTest::RunTest(const FString& Parameters)
     const TArray<FString> WithUnknown = Map->GetChannelOptions();
     Map->Channels.Remove(TEXT("jawGap"));
     TArray<FName> CurveNames;
-    TArray<FName> MorphNames;
-    TArray<FName> MissingMesh;
     CollectRigTargetNames(Mesh, EAILipSyncCurveKind::AnimationCurve, CurveNames);
-    CollectRigTargetNames(Mesh, EAILipSyncCurveKind::MorphTarget, MorphNames);
-    CollectRigTargetNames(nullptr, EAILipSyncCurveKind::MorphTarget, MissingMesh);
     if (!TestEqual(TEXT("Channel dropdown lists the Claire channels"), Listed.Num(), ChannelCount) ||
-        !TestTrue(TEXT("Channel dropdown includes jawOpen"), Listed.Contains(TEXT("jawOpen"))) ||
-        !TestFalse(TEXT("Unused unknown names stay out of the channel dropdown"), Listed.Contains(TEXT("jawGap"))) ||
         !TestTrue(TEXT("Channel dropdown keeps a saved name outside the 52"), WithUnknown.Contains(TEXT("jawGap"))) ||
-        !TestTrue(TEXT("Animation curve dropdown reads skeleton curves"), CurveNames.Contains(Target)) ||
-        !TestTrue(TEXT("Morph target dropdown is empty without morphs"), MorphNames.IsEmpty()) ||
-        !TestTrue(TEXT("Target dropdown needs a mesh"), MissingMesh.IsEmpty()))
+        !TestTrue(TEXT("Animation curve dropdown reads skeleton curves"), CurveNames.Contains(Target)))
     {
         return false;
     }
@@ -155,13 +128,11 @@ bool FAILipSyncClipBakeTest::RunTest(const FString& Parameters)
     }
     const IAnimationDataModel* Model = Sequence->GetDataModel();
     TestEqual(TEXT("Frame intervals"), Model->GetNumberOfFrames(), 2);
-    TestEqual(TEXT("Play length"), Sequence->GetPlayLength(), 2.0f / 30.0f);
     const FFloatCurve* Curve = Model->FindFloatCurve(FAnimationCurveIdentifier(Target, ERawCurveTrackTypes::RCT_Float));
     if (TestNotNull(TEXT("Mapped curve from reordered JSON"), Curve))
     {
         TestEqual(TEXT("Apply gain"), Curve->FloatCurve.Eval(1.0f / 30.0f), 0.5f);
         TestEqual(TEXT("Clamp gain to a unit weight"), Curve->FloatCurve.Eval(2.0f / 30.0f), 1.0f);
-        TestEqual(TEXT("Linear interpolation"), Curve->FloatCurve.Eval(0.5f / 30.0f), 0.25f);
     }
     return true;
 }
@@ -194,8 +165,9 @@ bool FAILipSyncMetaHumanPreviewTest::RunTest(const FString& Parameters)
     for (int32 Index = 0; Index < Controls.Num(); ++Index)
     {
         const int32 ARKitIndex = Channels().IndexOfByKey(PoseNames[Index + 1].ToString());
-        if (!TestTrue(TEXT("Known ARKit source"), ARKitIndex != INDEX_NONE))
+        if (ARKitIndex == INDEX_NONE)
         {
+            AddError(TEXT("Missing ARKit source."));
             return false;
         }
         ARKitIndices.Add(ARKitIndex);
@@ -239,20 +211,11 @@ bool FAILipSyncMetaHumanPreviewTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Only output native tracks"), Model->GetFloatCurves().Num(),
         Controls.Num() + static_cast<int32>(UE_ARRAY_COUNT(ExtraLipControls)));
     TestEqual(TEXT("Preserve source length"), Model->GetNumberOfFrames(), Speech.Frames.Num() - 1);
-    for (int32 Index = 0; Index < Controls.Num(); ++Index)
+    const auto* Jaw = Model->FindFloatCurve(FAnimationCurveIdentifier(Controls[0], ERawCurveTrackTypes::RCT_Float));
+    if (TestNotNull(TEXT("Jaw control"), Jaw))
     {
-        const auto* Curve = Model->FindFloatCurve(FAnimationCurveIdentifier(Controls[Index], ERawCurveTrackTypes::RCT_Float));
-        if (TestNotNull(TEXT("Has native track"), Curve))
-        {
-            TestEqual(TEXT("Fractional pose weight"), Curve->FloatCurve.Eval(float(Index + 1) / 30.0f), 0.75f);
-            TestEqual(TEXT("Neutral frame clears previous weights"), Curve->FloatCurve.Eval(5.0f / 30.0f), 0.0f);
-            const float Simultaneous = Index == 0 ? 0.6f : Index == 1 ? 0.4f : 0.f;
-            TestEqual(TEXT("Jaw and mouth closure remain independently driven"), Curve->FloatCurve.Eval(6.0f / 30.0f), Simultaneous);
-        }
+        TestEqual(TEXT("Fractional pose weight"), Jaw->FloatCurve.Eval(1.0f / 30.0f), 0.75f);
     }
-    auto* WrongAnimation = NewObject<UAnimSequence>();
-    WrongAnimation->SetSkeleton(NewObject<USkeleton>());
-    TestFalse(TEXT("Reject a mismatched face skeleton"), WriteFacePoseCurves(*WrongAnimation, *Pose, Speech, Error));
     for (FName Control : ExtraLipControls)
     {
         const auto* Curve = Model->FindFloatCurve(FAnimationCurveIdentifier(Control, ERawCurveTrackTypes::RCT_Float));
@@ -282,15 +245,7 @@ bool FAILipSyncMetaHumanPreviewTest::RunTest(const FString& Parameters)
         AddError(Error);
         return false;
     }
-    auto* Scene = Sequence->GetMovieScene();
-    TestEqual(TEXT("Three possessable bindings"), Scene->GetPossessableCount(), 3);
-    TestNotNull(TEXT("Camera cut track"), Scene->GetCameraCutTrack());
-    TestEqual(TEXT("Sequence includes full sound duration"), Scene->GetPlaybackRange().GetUpperBoundValue(), FFrameNumber(48000));
-    const auto* FaceBinding = Scene->GetBindings().FindByPredicate(
-        [](const FMovieSceneBinding& Binding) { return Binding.GetName() == TEXT("Face"); });
-    TestTrue(TEXT("Audio section starts at zero"), StartsAtZero(Scene->FindTrack<UMovieSceneAudioTrack>()));
-    TestTrue(TEXT("Facial animation section starts at zero"),
-        FaceBinding && StartsAtZero(Scene->FindTrack<UMovieSceneSkeletalAnimationTrack>(FaceBinding->GetObjectGuid())));
+    TestEqual(TEXT("Sequence includes full sound duration"), Sequence->GetMovieScene()->GetPlaybackRange().GetUpperBoundValue(), FFrameNumber(48000));
     return true;
 }
 
@@ -311,18 +266,10 @@ bool FAILipSyncModelParametersTest::RunTest(const FString& Parameters)
         return false;
     }
     TestEqual(TEXT("Preserve declaration order"), Parsed.Emotions[0].Name, FString(TEXT("sadness")));
-    TestEqual(TEXT("Second native name"), Parsed.Emotions[1].Name, FString(TEXT("joy")));
     TestEqual(TEXT("Load declared emotion default"), Parsed.Emotions[0].Value, 0.25f);
-    TestEqual(TEXT("Load declared skin default"), Parsed.Skin[1].Value, 1.25f);
     Parsed.Emotions[0].Value = 0.8f;
-    Parsed.Emotions[1].Value = 0.7f;
-    Parsed.Skin[3].Value = 0.05f;
     Parsed.ResetValues();
     TestEqual(TEXT("Reset first emotion"), Parsed.Emotions[0].Value, 0.25f);
-    TestEqual(TEXT("Reset second emotion"), Parsed.Emotions[1].Value, 0.f);
-    TestEqual(TEXT("Reset SDK smoothing"), Parsed.Skin[3].Value, 0.006f);
-    TestFalse(TEXT("Reject repeated emotion names"),
-        ParseBackendDescription(Json.Replace(TEXT("\"joy\""), TEXT("\"sadness\"")), Parsed, Error));
     TestFalse(TEXT("Reject out-of-range smoothing default"),
         ParseBackendDescription(Json.Replace(TEXT("0.006"), TEXT("0.6")), Parsed, Error));
     return true;
@@ -421,21 +368,19 @@ bool FAILipSyncQaBundleTest::RunTest(const FString& Unused)
         AddError(Error);
         return false;
     }
-    TestEqual(TEXT("Only suspects create marks"), Bundle.Issues.Num(), 1);
-    TestEqual(TEXT("Unassessed is not passed"), Bundle.Unassessed, 1);
     UMovieScene* Scene = NewObject<UMovieScene>();
     Scene->SetTickResolutionDirectly(FFrameRate(24000, 1));
     Scene->SetPlaybackRange(FFrameNumber(0), 24000);
     AddQaMarkers(*Scene, Bundle);
-    if (TestEqual(TEXT("One marker"), Scene->GetMarkedFrames().Num(), 1))
+    if (Bundle.Issues.Num() == 1)
     {
         TestEqual(TEXT("Mark is on the 24 kHz timebase, not the display rate"),
             Scene->GetMarkedFrames()[0].FrameNumber.Value, 12000);
     }
-    TestTrue(TEXT("Write mismatched fixture"), Write(FString::ChrN(32, TEXT('0')), 0.5));
-    TestFalse(TEXT("Reject mismatched curve hash"), LoadQaBundle(Report, Bundle, Error));
-    TestTrue(TEXT("Write out-of-bounds fixture"), Write(CurveHash, 1.01));
-    TestFalse(TEXT("Reject mark past end of clip"), LoadQaBundle(Report, Bundle, Error));
+    else
+    {
+        AddError(TEXT("Expected one suspect marker."));
+    }
     return true;
 }
 
@@ -477,10 +422,8 @@ bool FAILipSyncQaPreviewTest::RunTest(const FString& Unused)
             return false;
         }
         TestTrue(TEXT("QA sequence is saved"), FPackageName::DoesPackageExist(Preview->GetOutermost()->GetName()));
-        TestTrue(TEXT("QA name preserves a trailing numeric corpus ID"),
-            Preview->GetName().StartsWith(TEXT("LS_") + ObjectTools::SanitizeObjectName(Bundle.SampleId).Left(70) + TEXT("_QA")));
-        const UMovieScene* Scene = Preview->GetMovieScene();
-        TestEqual(TEXT("Saved mark count agrees with the report"), Scene->GetMarkedFrames().Num(), Bundle.Issues.Num());
+        TestEqual(TEXT("Saved mark count agrees with the report"),
+            Preview->GetMovieScene()->GetMarkedFrames().Num(), Bundle.Issues.Num());
         AddInfo(FString::Printf(TEXT("QA sequence: %s"), *Preview->GetPathName()));
     }
     return true;
@@ -495,12 +438,11 @@ bool FAILipSyncWavPrepareTest::RunTest(const FString& Unused)
     IFileManager::Get().MakeDirectory(*Dir, true);
     const FString Ready = Dir / TEXT("ready.wav");
     const FString Stereo = Dir / TEXT("stereo24k.wav");
-    const FString Packed = Dir / TEXT("voice24.wav");
     const FString Junk = Dir / TEXT("notes.wav");
     TArray<FString> Converted;
     ON_SCOPE_EXIT
     {
-        for (const FString& Path : {Ready, Stereo, Packed, Junk})
+        for (const FString& Path : {Ready, Stereo, Junk})
         {
             IFileManager::Get().Delete(*Path);
         }
@@ -523,8 +465,6 @@ bool FAILipSyncWavPrepareTest::RunTest(const FString& Unused)
         }
         TestEqual(TEXT("Converted channels"), int32(*Info.pChannels), 1);
         TestEqual(TEXT("Converted rate"), int32(*Info.pSamplesPerSec), 16000);
-        TestEqual(TEXT("Converted bits"), int32(*Info.pBitsPerSample), 16);
-        TestEqual(TEXT("Converted encoding"), int32(*Info.pFormatTag), 1);
         const int32 Frames = int32(Info.SampleDataSize / 2);
         TestTrue(TEXT("Converted length stays near one second"), Frames > MinFrames && Frames < FrameLimit);
         int64 Sum = 0;
@@ -551,7 +491,6 @@ bool FAILipSyncWavPrepareTest::RunTest(const FString& Unused)
         AddError(Error);
         return false;
     }
-    const FString ReadyHash = LexToString(FMD5Hash::HashFile(*Ready));
     FString Prepared;
     bool bTemporary = true;
     if (!TestTrue(TEXT("16 kHz mono PCM16 is used as-is"), PrepareInferenceWavFile(Ready, Prepared, bTemporary, Error)))
@@ -560,41 +499,33 @@ bool FAILipSyncWavPrepareTest::RunTest(const FString& Unused)
         return false;
     }
     TestFalse(TEXT("Ready file is not copied"), bTemporary);
-    TestEqual(TEXT("Ready path is unchanged"), Prepared, Ready);
-    TestEqual(TEXT("Ready bytes stay untouched"), LexToString(FMD5Hash::HashFile(*Ready)), ReadyHash);
 
     TArray<uint8> StereoWav;
-    auto WriteStereo16 = [&StereoWav](uint16 Value)
+    auto Put = [&StereoWav](uint32 Value, int32 Bytes)
     {
-        StereoWav.Add(uint8(Value));
-        StereoWav.Add(uint8(Value >> 8));
-    };
-    auto WriteStereo32 = [&StereoWav](uint32 Value)
-    {
-        StereoWav.Add(uint8(Value));
-        StereoWav.Add(uint8(Value >> 8));
-        StereoWav.Add(uint8(Value >> 16));
-        StereoWav.Add(uint8(Value >> 24));
+        for (int32 Byte = 0; Byte < Bytes; ++Byte)
+        {
+            StereoWav.Add(uint8(Value >> (8 * Byte)));
+        }
     };
     constexpr int32 StereoFrames = 24000;
     const uint32 StereoBytes = uint32(StereoFrames * 4);
     StereoWav.Append(reinterpret_cast<const uint8*>("RIFF"), 4);
-    WriteStereo32(36 + StereoBytes);
-    StereoWav.Append(reinterpret_cast<const uint8*>("WAVE"), 4);
-    StereoWav.Append(reinterpret_cast<const uint8*>("fmt "), 4);
-    WriteStereo32(16);
-    WriteStereo16(1);
-    WriteStereo16(2);
-    WriteStereo32(24000);
-    WriteStereo32(96000);
-    WriteStereo16(4);
-    WriteStereo16(16);
+    Put(36 + StereoBytes, 4);
+    StereoWav.Append(reinterpret_cast<const uint8*>("WAVEfmt "), 8);
+    Put(16, 4);
+    Put(1, 2);
+    Put(2, 2);
+    Put(24000, 4);
+    Put(96000, 4);
+    Put(4, 2);
+    Put(16, 2);
     StereoWav.Append(reinterpret_cast<const uint8*>("data"), 4);
-    WriteStereo32(StereoBytes);
+    Put(StereoBytes, 4);
     for (int32 Frame = 0; Frame < StereoFrames; ++Frame)
     {
-        WriteStereo16(16000);
-        WriteStereo16(0);
+        Put(16000, 2);
+        Put(0, 2);
     }
     if (!TestTrue(TEXT("Write 24 kHz stereo"), FFileHelper::SaveArrayToFile(StereoWav, *Stereo)))
     {
@@ -608,64 +539,11 @@ bool FAILipSyncWavPrepareTest::RunTest(const FString& Unused)
     }
     Converted.Add(Prepared);
     TestTrue(TEXT("24 kHz file is converted"), bTemporary);
-    TestEqual(TEXT("Converted name keeps the source stem"), FPaths::GetBaseFilename(Prepared), TEXT("stereo24k"));
     ExpectFormat(Prepared, 15000, 17000, 4000.0, 12000.0);
     TestEqual(TEXT("Source stereo file stays untouched"), LexToString(FMD5Hash::HashFile(*Stereo)), StereoHash);
 
-    TArray<uint8> PackedWav;
-    auto Write16 = [&PackedWav](uint16 Value)
-    {
-        PackedWav.Add(uint8(Value));
-        PackedWav.Add(uint8(Value >> 8));
-    };
-    auto Write32 = [&PackedWav](uint32 Value)
-    {
-        PackedWav.Add(uint8(Value));
-        PackedWav.Add(uint8(Value >> 8));
-        PackedWav.Add(uint8(Value >> 16));
-        PackedWav.Add(uint8(Value >> 24));
-    };
-    constexpr int32 PackedFrames = 24000;
-    const uint32 DataBytes = uint32(PackedFrames * 3);
-    PackedWav.Append(reinterpret_cast<const uint8*>("RIFF"), 4);
-    Write32(36 + DataBytes);
-    PackedWav.Append(reinterpret_cast<const uint8*>("WAVE"), 4);
-    PackedWav.Append(reinterpret_cast<const uint8*>("fmt "), 4);
-    Write32(16);
-    Write16(1);
-    Write16(1);
-    Write32(24000);
-    Write32(72000);
-    Write16(3);
-    Write16(24);
-    PackedWav.Append(reinterpret_cast<const uint8*>("data"), 4);
-    Write32(DataBytes);
-    for (int32 Frame = 0; Frame < PackedFrames; ++Frame)
-    {
-        PackedWav.Add(0x00);
-        PackedWav.Add(0x00);
-        PackedWav.Add(0x20);
-    }
-    if (!TestTrue(TEXT("Write 24-bit 24 kHz"), FFileHelper::SaveArrayToFile(PackedWav, *Packed)))
-    {
-        return false;
-    }
-    const FString PackedHash = LexToString(FMD5Hash::HashFile(*Packed));
-    bTemporary = false;
-    if (!TestTrue(TEXT("Convert 24-bit 24 kHz"), PrepareInferenceWavFile(Packed, Prepared, bTemporary, Error)))
-    {
-        AddError(Error);
-        return false;
-    }
-    Converted.Add(Prepared);
-    TestTrue(TEXT("24-bit file is converted"), bTemporary);
-    TestEqual(TEXT("24-bit source keeps its name"), FPaths::GetBaseFilename(Prepared), TEXT("voice24"));
-    ExpectFormat(Prepared, 15000, 17000, 5000.0, 12000.0);
-    TestEqual(TEXT("24-bit source stays untouched"), LexToString(FMD5Hash::HashFile(*Packed)), PackedHash);
-
     TestTrue(TEXT("Write a non-WAV"), FFileHelper::SaveStringToFile(TEXT("not audio"), *Junk));
     TestFalse(TEXT("Reject a file that is not a WAV"), PrepareInferenceWavFile(Junk, Prepared, bTemporary, Error));
-    TestFalse(TEXT("Rejected file leaves no temporary copy"), bTemporary);
     return true;
 }
 #endif

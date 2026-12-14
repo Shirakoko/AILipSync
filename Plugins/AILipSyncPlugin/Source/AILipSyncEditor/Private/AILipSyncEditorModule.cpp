@@ -1,7 +1,6 @@
 #include "AILipSyncBackend.h"
 #include "AILipSyncBake.h"
 #include "AILipSyncInferencePanel.h"
-#include "AILipSyncMenus.h"
 #include "AILipSyncPreview.h"
 #include "AILipSyncRigMapCustomization.h"
 #include "Animation/AnimSequence.h"
@@ -79,7 +78,9 @@ void ProcessSelection(FAssetData Asset, bool bInfer)
 }
 }
 
-void AILipSync::PopulateAssetMenu(UToolMenu* Menu)
+namespace AILipSync
+{
+void PopulateAssetMenu(UToolMenu* Menu)
 {
     const UContentBrowserAssetContextMenuContext* Context =
         UContentBrowserAssetContextMenuContext::FindContextWithAssets(*Menu);
@@ -103,6 +104,7 @@ void AILipSync::PopulateAssetMenu(UToolMenu* Menu)
     Section.AddMenuEntry(TEXT("AILipSyncImport"), LOCTEXT("Import", "Import ARKit 52 Curves…"),
         LOCTEXT("ImportTip", "Bake an existing ARKit 52 JSON clip into an Animation Sequence."), FSlateIcon(),
         FUIAction(FExecuteAction::CreateLambda([Asset]() { ProcessSelection(Asset, false); })));
+}
 }
 
 class FAILipSyncEditorModule final : public IModuleInterface

@@ -9,6 +9,85 @@
 
 namespace AILipSync
 {
+namespace
+{
+bool IsAllowedDuration(int64 Frames, int32 SampleRate)
+{
+    return Frames * 1000 >= int64(SampleRate) * 34 && Frames <= int64(SampleRate) * 600;
+}
+
+FString InferenceWorkFolder()
+{
+    const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectIntermediateDir() / TEXT("AILipSync"));
+    IFileManager::Get().MakeDirectory(*Folder, true);
+    return Folder;
+}
+
+bool IsReadyInferenceWav(const FWaveModInfo& Info)
+{
+    return *Info.pFormatTag == FWaveModInfo::WAVE_INFO_FORMAT_PCM && *Info.pChannels == 1
+        && *Info.pBitsPerSample == 16 && *Info.pSamplesPerSec == 16000 && *Info.pBlockAlign == 2
+        && Info.SampleDataSize >= 2 && (Info.SampleDataSize % 2) == 0;
+}
+
+bool ReadNormalizedSample(const uint8* Sample, int32 Bits, bool bFloat, float& Out)
+{
+    if (bFloat)
+    {
+        FMemory::Memcpy(&Out, Sample, sizeof(float));
+        return FMath::IsFinite(Out);
+    }
+    if (Bits == 8)
+    {
+        Out = (float(Sample[0]) - 128.f) / 128.f;
+    }
+    else if (Bits == 16)
+    {
+        int16 Value = 0;
+        FMemory::Memcpy(&Value, Sample, sizeof(int16));
+        Out = float(Value) / 32768.f;
+    }
+    else if (Bits == 24)
+    {
+        int32 Value = int32(Sample[0]) | (int32(Sample[1]) << 8) | (int32(Sample[2]) << 16);
+        if (Value & 0x800000)
+        {
+            Value |= ~0xFFFFFF;
+        }
+        Out = float(Value) / 8388608.f;
+    }
+    else
+    {
+        int32 Value = 0;
+        FMemory::Memcpy(&Value, Sample, sizeof(int32));
+        Out = float(Value) / 2147483648.f;
+    }
+    return true;
+}
+
+bool SaveConvertedWav(const TArray<uint8>& Wav, const FString& SourcePath, FString& Path, FString& Error)
+{
+    FString Safe = FPaths::MakeValidFileName(FPaths::GetBaseFilename(SourcePath));
+    if (Safe.IsEmpty())
+    {
+        Safe = TEXT("Audio");
+    }
+    const FString Folder = InferenceWorkFolder();
+    Path = Folder / (Safe + TEXT(".wav"));
+    if (Path.Equals(FPaths::ConvertRelativePathToFull(SourcePath), ESearchCase::IgnoreCase))
+    {
+        Path = Folder / (Safe + TEXT("_Inference.wav"));
+    }
+    if (!FFileHelper::SaveArrayToFile(Wav, *Path))
+    {
+        IFileManager::Get().Delete(*Path, false, false, true);
+        Error = TEXT("无法把转换后的 WAV 写到 Intermediate/AILipSync。");
+        return false;
+    }
+    return true;
+}
+}
+
 bool MakeInferenceWav(TArrayView<const int16> PCM, int32 SampleRate, int32 Channels, TArray<uint8>& Wav, FString& Error)
 {
     constexpr int32 TargetRate = 16000;
@@ -20,7 +99,7 @@ bool MakeInferenceWav(TArrayView<const int16> PCM, int32 SampleRate, int32 Chann
         return false;
     }
     const int32 Frames = PCM.Num() / Channels;
-    if (int64(Frames) * 1000 < int64(SampleRate) * 34 || Frames > int64(SampleRate) * 600)
+    if (!IsAllowedDuration(Frames, SampleRate))
     {
         Error = TEXT("音频时长需要在 34 毫秒到 10 分钟之间。");
         return false;
@@ -86,9 +165,7 @@ bool WriteInferenceWav(const USoundWave& Sound, FString& Path, FString& Error)
     {
         return false;
     }
-    const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectIntermediateDir() / TEXT("AILipSync"));
-    IFileManager::Get().MakeDirectory(*Folder, true);
-    const FString Filename = FPaths::CreateTempFilename(*Folder, TEXT("Audio_"), TEXT(".wav"));
+    const FString Filename = FPaths::CreateTempFilename(*InferenceWorkFolder(), TEXT("Audio_"), TEXT(".wav"));
     if (!FFileHelper::SaveArrayToFile(Wav, *Filename))
     {
         IFileManager::Get().Delete(*Filename, false, false, true);
@@ -97,126 +174,6 @@ bool WriteInferenceWav(const USoundWave& Sound, FString& Path, FString& Error)
     }
     Path = Filename;
     return true;
-}
-
-namespace
-{
-void ReadLe16(const uint8* Data, uint16& Out)
-{
-    Out = uint16(Data[0]) | (uint16(Data[1]) << 8);
-}
-
-void ReadLe32(const uint8* Data, uint32& Out)
-{
-    Out = uint32(Data[0]) | (uint32(Data[1]) << 8) | (uint32(Data[2]) << 16) | (uint32(Data[3]) << 24);
-}
-
-bool IsCliReadyWav(const TArray<uint8>& Bytes, int64& OutFrames)
-{
-    OutFrames = 0;
-    if (Bytes.Num() < 44 || FMemory::Memcmp(Bytes.GetData(), "RIFF", 4) != 0 ||
-        FMemory::Memcmp(Bytes.GetData() + 8, "WAVE", 4) != 0)
-    {
-        return false;
-    }
-    bool bFmt = false;
-    uint16 Format = 0;
-    uint16 Channels = 0;
-    uint16 Align = 0;
-    uint16 Bits = 0;
-    uint32 Rate = 0;
-    uint32 ByteRate = 0;
-    int64 Pos = 12;
-    const uint8* Data = Bytes.GetData();
-    const int64 Size = Bytes.Num();
-    while (Pos + 8 <= Size)
-    {
-        uint32 ChunkSize = 0;
-        ReadLe32(Data + Pos + 4, ChunkSize);
-        const int64 Next = Pos + 8 + int64(ChunkSize) + (ChunkSize & 1u);
-        if (Next > Size)
-        {
-            return false;
-        }
-        if (FMemory::Memcmp(Data + Pos, "fmt ", 4) == 0 && ChunkSize >= 16)
-        {
-            ReadLe16(Data + Pos + 8, Format);
-            ReadLe16(Data + Pos + 10, Channels);
-            ReadLe32(Data + Pos + 12, Rate);
-            ReadLe32(Data + Pos + 16, ByteRate);
-            ReadLe16(Data + Pos + 20, Align);
-            ReadLe16(Data + Pos + 22, Bits);
-            bFmt = true;
-        }
-        else if (FMemory::Memcmp(Data + Pos, "data", 4) == 0)
-        {
-            if (!bFmt || Format != 1 || Channels != 1 || Rate != 16000 || Bits != 16 ||
-                Align != 2 || ByteRate != 32000 || (ChunkSize % 2) != 0)
-            {
-                return false;
-            }
-            OutFrames = int64(ChunkSize) / 2;
-            return OutFrames > 0;
-        }
-        Pos = Next;
-    }
-    return false;
-}
-
-float ReadNormalizedSample(const uint8* Sample, int32 Bits, bool bFloat)
-{
-    if (bFloat)
-    {
-        float Value = 0.f;
-        FMemory::Memcpy(&Value, Sample, sizeof(float));
-        return FMath::IsFinite(Value) ? Value : 0.f;
-    }
-    if (Bits == 8)
-    {
-        return (float(Sample[0]) - 128.f) / 128.f;
-    }
-    if (Bits == 16)
-    {
-        int16 Value = 0;
-        FMemory::Memcpy(&Value, Sample, sizeof(int16));
-        return float(Value) / 32768.f;
-    }
-    if (Bits == 24)
-    {
-        int32 Value = int32(Sample[0]) | (int32(Sample[1]) << 8) | (int32(Sample[2]) << 16);
-        if (Value & 0x800000)
-        {
-            Value |= ~0xFFFFFF;
-        }
-        return float(Value) / 8388608.f;
-    }
-    int32 Value = 0;
-    FMemory::Memcpy(&Value, Sample, sizeof(int32));
-    return float(Value) / 2147483648.f;
-}
-
-bool SaveConvertedWav(const TArray<uint8>& Wav, const FString& SourcePath, FString& Path, FString& Error)
-{
-    const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectIntermediateDir() / TEXT("AILipSync"));
-    IFileManager::Get().MakeDirectory(*Folder, true);
-    FString Safe = FPaths::MakeValidFileName(FPaths::GetBaseFilename(SourcePath));
-    if (Safe.IsEmpty())
-    {
-        Safe = TEXT("Audio");
-    }
-    Path = Folder / (Safe + TEXT(".wav"));
-    if (Path.Equals(FPaths::ConvertRelativePathToFull(SourcePath), ESearchCase::IgnoreCase))
-    {
-        Path = Folder / (Safe + TEXT("_Inference.wav"));
-    }
-    if (!FFileHelper::SaveArrayToFile(Wav, *Path))
-    {
-        IFileManager::Get().Delete(*Path, false, false, true);
-        Error = TEXT("无法把转换后的 WAV 写到 Intermediate/AILipSync。");
-        return false;
-    }
-    return true;
-}
 }
 
 bool PrepareInferenceWavFile(const FString& SourcePath, FString& PreparedPath, bool& bTemporaryFile, FString& Error)
@@ -242,18 +199,6 @@ bool PrepareInferenceWavFile(const FString& SourcePath, FString& PreparedPath, b
         Error = TEXT("无法读取这个 WAV 文件。");
         return false;
     }
-    int64 ReadyFrames = 0;
-    if (IsCliReadyWav(Bytes, ReadyFrames))
-    {
-        if (ReadyFrames * 1000 < int64(16000) * 34 || ReadyFrames > int64(16000) * 600)
-        {
-            Error = TEXT("音频时长需要在 34 毫秒到 10 分钟之间。");
-            return false;
-        }
-        PreparedPath = Full;
-        return true;
-    }
-
     FWaveModInfo Info;
     FString ParseError;
     if (!Info.ReadWaveInfo(Bytes.GetData(), Bytes.Num(), &ParseError) || !Info.pFormatTag || !Info.pChannels ||
@@ -262,6 +207,16 @@ bool PrepareInferenceWavFile(const FString& SourcePath, FString& PreparedPath, b
         Error = ParseError.IsEmpty() ? TEXT("无法解析这个 WAV。请导出为 PCM 或 32 位浮点 WAV。")
             : FString::Printf(TEXT("无法解析这个 WAV：%s"), *ParseError);
         return false;
+    }
+    if (IsReadyInferenceWav(Info))
+    {
+        if (!IsAllowedDuration(int64(Info.SampleDataSize) / 2, 16000))
+        {
+            Error = TEXT("音频时长需要在 34 毫秒到 10 分钟之间。");
+            return false;
+        }
+        PreparedPath = Full;
+        return true;
     }
     if (!Info.IsFormatUncompressed())
     {
@@ -284,7 +239,7 @@ bool PrepareInferenceWavFile(const FString& SourcePath, FString& PreparedPath, b
         return false;
     }
     const int64 Frames = int64(Info.SampleDataSize) / BlockAlign;
-    if (Frames <= 0 || Frames > MAX_int32 || Frames * 1000 < int64(SampleRate) * 34 || Frames > int64(SampleRate) * 600)
+    if (Frames <= 0 || Frames > MAX_int32 || !IsAllowedDuration(Frames, SampleRate))
     {
         Error = TEXT("音频时长需要在 34 毫秒到 10 分钟之间。");
         return false;
@@ -298,16 +253,18 @@ bool PrepareInferenceWavFile(const FString& SourcePath, FString& PreparedPath, b
         float Sum = 0.f;
         for (int32 Channel = 0; Channel < Channels; ++Channel)
         {
-            Sum += ReadNormalizedSample(FrameData + Channel * SampleBytes, Bits, bFloat);
+            float Sample = 0.f;
+            if (!ReadNormalizedSample(FrameData + Channel * SampleBytes, Bits, bFloat, Sample))
+            {
+                Error = TEXT("这个 WAV 含有无效采样，无法转换。");
+                return false;
+            }
+            Sum += Sample;
         }
         Mono[Frame] = static_cast<int16>(FMath::Clamp(FMath::RoundToInt((Sum / Channels) * 32768.f), -32768, 32767));
     }
     TArray<uint8> Wav;
-    if (!MakeInferenceWav(Mono, SampleRate, 1, Wav, Error))
-    {
-        return false;
-    }
-    if (!SaveConvertedWav(Wav, Full, PreparedPath, Error))
+    if (!MakeInferenceWav(Mono, SampleRate, 1, Wav, Error) || !SaveConvertedWav(Wav, Full, PreparedPath, Error))
     {
         return false;
     }

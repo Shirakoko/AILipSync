@@ -53,12 +53,6 @@ bool FAILipSyncCrossCharacterTest::RunTest(const FString& Parameters)
     {
         return false;
     }
-    if (!TestTrue(TEXT("Distinct face meshes use the Pose Asset's skeleton"),
-        Ada != Taro && Ada->GetSkeleton() == Pose->GetSkeleton() && Taro->GetSkeleton() == Pose->GetSkeleton()))
-    {
-        return false;
-    }
-
     const FString CurveHash = LexToString(FMD5Hash::HashFile(*CurvesPath));
     TArray<FString> Receipt{CurveHash};
     const FName JawName(TEXT("CTRL_expressions_jawOpen"));

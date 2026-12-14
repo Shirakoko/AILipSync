@@ -2,6 +2,7 @@
 
 #include "AILipSyncAudio.h"
 #include "AILipSyncBackend.h"
+#include "AILipSyncBackendPrivate.h"
 #include "AILipSyncBake.h"
 #include "AILipSyncPreview.h"
 #include "AILipSyncQa.h"
@@ -132,16 +133,14 @@ FString DefaultModelDirectory()
     const FString Configured = GetDefault<UAILipSyncSettings>()->Model;
     if (!Configured.IsEmpty())
     {
-        const FString Full = FPaths::ConvertRelativePathToFull(FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()), Configured);
-        const FString Folder = FPaths::GetPath(Full);
+        const FString Folder = FPaths::GetPath(AbsoluteUnderProject(Configured));
         if (FPaths::DirectoryExists(Folder))
         {
             return Folder;
         }
     }
-    const FString Fallback = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("ThirdParty/Models/Claire"));
-    IFileManager::Get().MakeDirectory(*Fallback, true);
-    return Fallback;
+    const FString Claire = AbsoluteUnderProject(TEXT("ThirdParty/Models/Claire"));
+    return FPaths::DirectoryExists(Claire) ? Claire : FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
 }
 
 FString GetQaReportDirectory(const FPanelState& State)
@@ -163,33 +162,15 @@ FString GetQaReportDirectory(const FPanelState& State)
         }
     }
 
-    IFileManager& Files = IFileManager::Get();
     FString RecentFolder;
     if (GConfig && GConfig->GetString(PickerConfigSection, QaDirectoryKey, RecentFolder, GEditorPerProjectIni) &&
-        Files.DirectoryExists(*RecentFolder))
+        IFileManager::Get().DirectoryExists(*RecentFolder))
     {
         return RecentFolder;
     }
-
     const FString QaRoot = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("AILipSync/QA"));
-    if (Files.DirectoryExists(*QaRoot))
-    {
-        TArray<FString> Reports;
-        Files.FindFiles(Reports, *(QaRoot / TEXT("*.qa.json")), true, false);
-        if (!Reports.IsEmpty())
-        {
-            return QaRoot;
-        }
-        // Prefer unmodified evaluation bundles to test fixtures when both exist.
-        Files.FindFilesRecursive(Reports, *(QaRoot / TEXT("bundles")), TEXT("*.qa.json"), true, false);
-        if (Reports.IsEmpty())
-        {
-            Files.FindFilesRecursive(Reports, *QaRoot, TEXT("*.qa.json"), true, false);
-        }
-        Reports.Sort();
-        return Reports.IsEmpty() ? QaRoot : FPaths::GetPath(Reports[0]);
-    }
-    return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+    return IFileManager::Get().DirectoryExists(*QaRoot) ? QaRoot
+        : FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
 }
 
 void RememberQaReportDirectory(const FString& Report)
